@@ -1,5 +1,4 @@
-// src/lib/rate-limit.ts
-import { redis } from './redis'
+import { getRedis } from './redis'
 
 const FIXED_WINDOW_LUA = `
   local current = redis.call("INCR", KEYS[1])
@@ -16,19 +15,55 @@ export async function consumeRateLimit(params: {
   windowSeconds: number
 }): Promise<{ allowed: boolean; remaining: number; retryAfterSeconds: number }> {
   const { key, limit, windowSeconds } = params
-  const res = (await redis.eval(
-    FIXED_WINDOW_LUA,
-    [key],
-    [String(windowSeconds)]
-  )) as [number, number]
 
-  const count = Number(res[0] ?? 1)
-  const ttl = Math.max(Number(res[1] ?? windowSeconds), 1)
-  const allowed = count <= limit
+  try {
+    const res = (await getRedis().eval(
+      FIXED_WINDOW_LUA,
+      [key],
+      [String(windowSeconds)]
+    )) as [number, number]
 
-  return {
-    allowed,
-    remaining: Math.max(limit - count, 0),
-    retryAfterSeconds: allowed ? 0 : ttl,
+    const count = Number(res[0] ?? 1)
+    const ttl = Math.max(Number(res[1] ?? windowSeconds), 1)
+    const allowed = count <= limit
+
+    return {
+      allowed,
+      remaining: Math.max(limit - count, 0),
+      retryAfterSeconds: allowed ? 0 : ttl,
+    }
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : 'Unknown Redis error'
+    throw new Error(`Rate limit check failed: ${message}`)
+  }
+}
+
+export async function consumeResendCooldown(params: {
+  key: string
+  cooldownSeconds: number
+}): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
+  const { key, cooldownSeconds } = params
+
+  try {
+    const client = getRedis()
+    const setResult = await client.set(key, '1', {
+      ex: cooldownSeconds,
+      nx: true,
+    })
+
+    if (setResult === 'OK') {
+      return { allowed: true, retryAfterSeconds: 0 }
+    }
+
+    const ttl = await client.ttl(key)
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(Number(ttl || cooldownSeconds), 1),
+    }
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : 'Unknown Redis error'
+    throw new Error(`Resend cooldown check failed: ${message}`)
   }
 }

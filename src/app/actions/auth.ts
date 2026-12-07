@@ -28,11 +28,18 @@ export async function requestOtpAction(phoneInput: string) {
         }
     }
 
-    const { otp } = await sendPhoneOtp(phoneNumber)
+    const result = await sendPhoneOtp(phoneNumber)
+    if (!result.ok) {
+        return {
+            ok: false as const,
+            error: result.error,
+        }
+    }
+
     return {
         ok: true as const,
         phoneNumber,
-        devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined,
+        devOtp: undefined as string | undefined,
     }
 }
 
