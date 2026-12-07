@@ -7,7 +7,7 @@ import { ThemeToggle } from '@/components/theme/ThemeToggle'
 export default async function OnboardingPage() {
   const user = await getSessionUser()
   if (!user) redirect('/login')
-  if (isProfileComplete(user)) redirect('/profile')
+  if (isProfileComplete(user)) redirect('/dashboard')
 
   return (
     <div className="bg-survey-grid flex min-h-screen flex-col bg-background text-foreground">

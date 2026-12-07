@@ -16,11 +16,11 @@ export function isProfileComplete(
 }
 
 export function sanitizeRedirectPath(raw: string | null | undefined): string {
-  if (!raw) return '/profile'
+  if (!raw) return '/dashboard'
   if (raw.startsWith('/') && !raw.startsWith('//')) {
     return raw
   }
-  return '/profile'
+  return '/dashboard'
 }
 
 export async function getSessionUser(): Promise<SessionUser | null> {

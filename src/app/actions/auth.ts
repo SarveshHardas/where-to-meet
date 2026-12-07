@@ -440,8 +440,9 @@ export async function completeOnboardingAction(formData: FormData) {
   }
 
   revalidatePath('/')
+  revalidatePath('/dashboard')
   revalidatePath('/profile')
-  redirect('/profile')
+  redirect('/dashboard')
 }
 
 export async function updateProfileAction(formData: FormData) {
