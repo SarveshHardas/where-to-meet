@@ -7,14 +7,36 @@ import {
   useSyncExternalStore,
   useTransition,
 } from 'react'
+import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { Check, Copy, LogOut, XCircle } from 'lucide-react'
 import { closeRoomAction, leaveRoomAction } from '@/app/actions/rooms'
 import { createClient } from '@/lib/client'
+import type { ParticipantLocationInfo } from '@/lib/locations/service'
 import type { RoomDetails } from '@/lib/rooms/service'
+import { LocationSharePanel } from './LocationSharePanel'
+import type { DraftLocationPin } from './RoomMap'
+
+function MapSkeleton() {
+  return (
+    <div className="overflow-hidden rounded-lg border border-border bg-surface">
+      <div className="flex items-center justify-between border-b border-border bg-background px-4 py-2.5">
+        <div className="h-3.5 w-40 animate-pulse rounded bg-muted" />
+        <div className="h-3.5 w-24 animate-pulse rounded bg-muted" />
+      </div>
+      <div className="h-[340px] w-full animate-pulse bg-muted/60 sm:h-[400px]" />
+    </div>
+  )
+}
+
+const RoomMap = dynamic(
+  () => import('./RoomMap').then((mod) => mod.RoomMap),
+  { ssr: false, loading: () => <MapSkeleton /> }
+)
 
 interface RoomWaitingClientProps {
   room: RoomDetails
+  initialLocations: ParticipantLocationInfo[]
   currentUserId: string
 }
 
@@ -22,12 +44,17 @@ type SyncState = 'connecting' | 'live' | 'reconnecting'
 
 export function RoomWaitingClient({
   room: initialRoom,
+  initialLocations,
   currentUserId,
 }: RoomWaitingClientProps) {
   const router = useRouter()
   const [room, setRoom] = useState<RoomDetails>(initialRoom)
+  const [locations, setLocations] =
+    useState<ParticipantLocationInfo[]>(initialLocations)
   const [onlineUserIds, setOnlineUserIds] = useState<string[]>([])
   const [syncState, setSyncState] = useState<SyncState>('connecting')
+  const [draftPin, setDraftPin] = useState<DraftLocationPin | null>(null)
+  const [pickerActive, setPickerActive] = useState(false)
   const [copiedField, setCopiedField] = useState<'pin' | 'link' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -53,9 +80,29 @@ export function RoomWaitingClient({
         setRoom(payload.room)
       }
     } catch {
-      // Transient network error; next reconnect or event will reconcile
+      // Transient error; next reconnect or event will reconcile
     }
   }, [initialRoom.id, router])
+
+  const refreshLocations = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/rooms/${initialRoom.id}/locations`, {
+        cache: 'no-store',
+      })
+      if (res.status === 404 || res.status === 401) {
+        return
+      }
+      if (!res.ok) return
+      const payload = (await res.json()) as {
+        locations?: ParticipantLocationInfo[]
+      }
+      if (payload.locations) {
+        setLocations(payload.locations)
+      }
+    } catch {
+      // Transient error; next reconnect or event will reconcile
+    }
+  }, [initialRoom.id])
 
   useEffect(() => {
     const supabase = createClient()
@@ -79,7 +126,10 @@ export function RoomWaitingClient({
           filter: `room_id=eq.${initialRoom.id}`,
         },
         () => {
-          if (active) void refreshRoomState()
+          if (active) {
+            void refreshRoomState()
+            void refreshLocations()
+          }
         }
       )
       .on(
@@ -94,6 +144,18 @@ export function RoomWaitingClient({
           if (active) void refreshRoomState()
         }
       )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'participant_locations',
+          filter: `room_id=eq.${initialRoom.id}`,
+        },
+        () => {
+          if (active) void refreshLocations()
+        }
+      )
       .on('presence', { event: 'sync' }, () => {
         if (!active) return
         const state = channel.presenceState()
@@ -104,7 +166,7 @@ export function RoomWaitingClient({
         if (status === 'SUBSCRIBED') {
           setSyncState('live')
           await channel.track({ userId: currentUserId })
-          await refreshRoomState()
+          await Promise.all([refreshRoomState(), refreshLocations()])
         } else if (
           status === 'CHANNEL_ERROR' ||
           status === 'TIMED_OUT' ||
@@ -118,13 +180,15 @@ export function RoomWaitingClient({
       active = false
       void supabase.removeChannel(channel)
     }
-  }, [currentUserId, initialRoom.id, refreshRoomState])
+  }, [currentUserId, initialRoom.id, refreshLocations, refreshRoomState])
 
   const invitePath = `/rooms/invite?token=${encodeURIComponent(room.inviteToken)}`
   const isHost = room.viewerRole === 'host'
   const isActive = room.status === 'waiting' || room.status === 'searching'
-
   const hostMember = room.members.find((m) => m.role === 'host')
+
+  const sharedUserIds = new Set(locations.map((loc) => loc.userId))
+  const hasSharedOwnLocation = sharedUserIds.has(currentUserId)
 
   async function handleCopy(field: 'pin' | 'link') {
     const value =
@@ -161,6 +225,17 @@ export function RoomWaitingClient({
     })
   }
 
+  function handlePickCoordinates(lat: number, lng: number) {
+    setPickerActive(false)
+    setDraftPin((prev) => ({
+      latitude: lat,
+      longitude: lng,
+      source: prev ? prev.source : 'map_selection',
+      label: prev?.source === 'address_search' ? prev.label : null,
+      accuracyMeters: null,
+    }))
+  }
+
   const expiresFormatted = isClient
     ? new Date(room.expiresAt).toLocaleString(undefined, {
         dateStyle: 'medium',
@@ -175,11 +250,11 @@ export function RoomWaitingClient({
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
           <div>
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-accent">
-              {isActive ? 'Waiting Room' : 'Room Closed'}
+              {isActive ? 'Room Workspace' : 'Room Closed'}
             </p>
             <h1 className="mt-1.5 font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
               {isActive
-                ? 'Ready for participants'
+                ? 'Share locations to coordinate'
                 : 'This room is no longer active'}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -278,11 +353,39 @@ export function RoomWaitingClient({
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-muted-foreground">
           <span>
-            Participants: {room.members.length} / {room.capacity}
+            Participants: {room.members.length} / {room.capacity} · Shared
+            locations: {locations.length}
           </span>
           <span>Expires: {expiresFormatted}</span>
         </div>
       </div>
+
+      {/* Shared Interactive Room Map */}
+      <RoomMap
+        locations={locations}
+        currentUserId={currentUserId}
+        draftPin={draftPin}
+        pickerActive={pickerActive}
+        onPickCoordinates={handlePickCoordinates}
+      />
+
+      {/* Location Sharing Controls (3 Input Methods + Unified Confirmation) */}
+      <LocationSharePanel
+        roomId={room.id}
+        isActive={isActive}
+        hasSharedLocation={hasSharedOwnLocation}
+        draftPin={draftPin}
+        pickerActive={pickerActive}
+        onStartMapPicker={() => {
+          setDraftPin(null)
+          setPickerActive((prev) => !prev)
+        }}
+        onSelectDraft={(draft) => {
+          setPickerActive(false)
+          setDraftPin(draft)
+        }}
+        onLocationSaved={refreshLocations}
+      />
 
       {/* Members List */}
       <div className="rounded-lg border border-border bg-background p-6 sm:p-8">
@@ -300,10 +403,11 @@ export function RoomWaitingClient({
             const isOnline =
               member.userId === currentUserId ||
               onlineUserIds.includes(member.userId)
+            const hasShared = sharedUserIds.has(member.userId)
             return (
               <li
                 key={member.userId}
-                className="flex items-center justify-between py-3.5"
+                className="flex flex-wrap items-center justify-between gap-3 py-3.5"
               >
                 <div className="flex items-center gap-3">
                   <span
@@ -318,6 +422,7 @@ export function RoomWaitingClient({
                   <div>
                     <p className="text-sm font-medium text-foreground">
                       {member.fullName ?? 'Unnamed user'}
+                      {member.userId === currentUserId ? ' (You)' : ''}
                     </p>
                     {member.username && (
                       <p className="font-mono text-xs text-muted-foreground">
@@ -326,32 +431,37 @@ export function RoomWaitingClient({
                     )}
                   </div>
                 </div>
-                <span
-                  className={
-                    member.role === 'host'
-                      ? 'rounded-sm border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-accent'
-                      : 'rounded-sm border border-border bg-surface px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground'
-                  }
-                >
-                  {member.role}
-                </span>
+
+                <div className="flex items-center gap-2">
+                  <span
+                    className={
+                      hasShared
+                        ? 'rounded-sm border border-secondary-accent/40 bg-secondary-accent/10 px-2 py-0.5 font-mono text-[11px] text-secondary-accent'
+                        : 'rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-muted-foreground'
+                    }
+                  >
+                    {hasShared ? 'Location shared' : 'Not shared yet'}
+                  </span>
+                  <span
+                    className={
+                      member.role === 'host'
+                        ? 'rounded-sm border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-accent'
+                        : 'rounded-sm border border-border bg-surface px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground'
+                    }
+                  >
+                    {member.role}
+                  </span>
+                </div>
               </li>
             )
           })}
         </ul>
-
-        {isActive && (
-          <p className="mt-4 border-t border-border pt-4 text-xs text-muted-foreground">
-            Participant joins, departures, and room status changes update
-            automatically in real time.
-          </p>
-        )}
       </div>
 
       {error && (
         <p
           role="alert"
-          className="border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
         >
           {error}
         </p>
