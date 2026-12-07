@@ -6,6 +6,9 @@ const srcRoot = path.resolve(process.cwd(), 'src')
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === 'next/headers') {
+      return nextResolve('next/headers.js', context)
+    }
     if (specifier.startsWith('@/')) {
       const target = path.join(srcRoot, specifier.slice(2))
       for (const candidate of [
