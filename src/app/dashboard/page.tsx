@@ -34,7 +34,7 @@ export default async function DashboardPage() {
             <div className="flex flex-col gap-3 sm:flex-row">
               <Link
                 href="/rooms/create"
-                className="inline-flex items-center justify-center gap-2 bg-primary px-6 py-3.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-6 py-3.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 Create Room
@@ -43,7 +43,7 @@ export default async function DashboardPage() {
 
               <Link
                 href="/rooms/join"
-                className="inline-flex items-center justify-center gap-2 border border-border bg-surface px-6 py-3.5 text-sm font-medium text-foreground transition-colors hover:border-foreground/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="inline-flex items-center justify-center gap-2 rounded-md border border-border bg-surface px-6 py-3.5 text-sm font-medium text-foreground transition-colors hover:border-foreground/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 <KeyRound className="h-4 w-4 text-accent" aria-hidden="true" />
                 Join Room

@@ -57,14 +57,14 @@ export function HeroSection() {
           <div className="wtm-hero-stagger mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
             <Link
               href="/login"
-              className="inline-flex items-center justify-center gap-2 bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               Find a Meeting Point
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
             <a
               href="#how-it-works"
-              className="inline-flex items-center justify-center border border-border bg-background px-6 py-3 text-sm font-medium text-foreground transition-colors hover:border-foreground/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="inline-flex items-center justify-center rounded-md border border-border bg-background px-6 py-3 text-sm font-medium text-foreground transition-colors hover:border-foreground/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               See How It Works
             </a>

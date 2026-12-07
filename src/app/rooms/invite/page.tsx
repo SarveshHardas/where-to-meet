@@ -80,7 +80,7 @@ export default async function InvitePage({ searchParams }: InvitePageProps) {
       </header>
 
       <main className="flex flex-1 items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md space-y-6 border border-border bg-background p-6 sm:p-8">
+        <div className="w-full max-w-md space-y-6 rounded-lg border border-border bg-background p-6 sm:p-8">
           <div>
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-destructive">
               Invitation Unavailable
@@ -94,13 +94,13 @@ export default async function InvitePage({ searchParams }: InvitePageProps) {
           <div className="flex flex-col gap-3 sm:flex-row">
             <Link
               href="/rooms/join"
-              className="flex-1 bg-primary px-4 py-2.5 text-center text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+              className="flex-1 rounded-md bg-primary px-4 py-2.5 text-center text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
             >
               Join by PIN
             </Link>
             <Link
               href="/rooms/create"
-              className="flex-1 border border-border bg-surface px-4 py-2.5 text-center text-sm font-medium text-foreground transition-colors hover:border-foreground/40"
+              className="flex-1 rounded-md border border-border bg-surface px-4 py-2.5 text-center text-sm font-medium text-foreground transition-colors hover:border-foreground/40"
             >
               Create Room
             </Link>

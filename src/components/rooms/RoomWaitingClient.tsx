@@ -171,7 +171,7 @@ export function RoomWaitingClient({
   return (
     <div className="space-y-6">
       {/* Status + PIN header */}
-      <div className="border border-border bg-background p-6 sm:p-8">
+      <div className="rounded-lg border border-border bg-background p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
           <div>
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-accent">
@@ -192,7 +192,7 @@ export function RoomWaitingClient({
           </div>
 
           <div className="flex items-center gap-2.5">
-            <div className="border border-border bg-surface px-3 py-2 text-right">
+            <div className="rounded-md border border-border bg-surface px-3 py-2 text-right">
               <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 Sync
               </p>
@@ -204,7 +204,7 @@ export function RoomWaitingClient({
                     : 'Connecting'}
               </p>
             </div>
-            <div className="border border-border bg-surface px-4 py-2 text-right">
+            <div className="rounded-md border border-border bg-surface px-4 py-2 text-right">
               <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 Status
               </p>
@@ -217,7 +217,7 @@ export function RoomWaitingClient({
 
         {/* Invitation Sharing Controls */}
         <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="border border-border bg-surface p-4">
+          <div className="rounded-md border border-border bg-surface p-4">
             <div className="flex items-center justify-between">
               <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                 4-Digit Room PIN
@@ -246,7 +246,7 @@ export function RoomWaitingClient({
             </p>
           </div>
 
-          <div className="flex flex-col justify-between border border-border bg-surface p-4">
+          <div className="flex flex-col justify-between rounded-md border border-border bg-surface p-4">
             <div className="flex items-center justify-between">
               <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                 Invitation Link
@@ -285,7 +285,7 @@ export function RoomWaitingClient({
       </div>
 
       {/* Members List */}
-      <div className="border border-border bg-background p-6 sm:p-8">
+      <div className="rounded-lg border border-border bg-background p-6 sm:p-8">
         <div className="flex items-center justify-between border-b border-border pb-3">
           <h2 className="font-heading text-lg font-semibold text-foreground">
             Participants
@@ -329,8 +329,8 @@ export function RoomWaitingClient({
                 <span
                   className={
                     member.role === 'host'
-                      ? 'border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-accent'
-                      : 'border border-border bg-surface px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground'
+                      ? 'rounded-sm border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-accent'
+                      : 'rounded-sm border border-border bg-surface px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground'
                   }
                 >
                   {member.role}
@@ -364,7 +364,7 @@ export function RoomWaitingClient({
             type="button"
             onClick={handleLeave}
             disabled={isPending}
-            className="inline-flex items-center gap-2 border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:border-destructive hover:text-destructive disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-md border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:border-destructive hover:text-destructive disabled:opacity-50"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
             {isPending ? 'Leaving...' : 'Leave Room'}
@@ -376,7 +376,7 @@ export function RoomWaitingClient({
             type="button"
             onClick={handleCloseRoom}
             disabled={isPending}
-            className="inline-flex items-center gap-2 border border-destructive/50 bg-destructive/10 px-4 py-2.5 text-sm font-medium text-destructive transition-colors hover:bg-destructive hover:text-white disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 px-4 py-2.5 text-sm font-medium text-destructive transition-colors hover:bg-destructive hover:text-white disabled:opacity-50"
           >
             <XCircle className="h-4 w-4" aria-hidden="true" />
             {isPending ? 'Closing...' : 'Close Room'}

@@ -38,7 +38,7 @@ export function AppNavbar() {
         <div className="flex items-center gap-2.5 sm:gap-3">
           <Link
             href="/profile"
-            className="inline-flex items-center gap-1.5 border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground transition-colors hover:border-foreground/40 sm:text-sm"
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground transition-colors hover:border-foreground/40 sm:text-sm"
           >
             <User className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Profile</span>
@@ -47,7 +47,7 @@ export function AppNavbar() {
           <form action={logoutAction}>
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 border border-border bg-background px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground sm:text-sm"
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground sm:text-sm"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Log out</span>

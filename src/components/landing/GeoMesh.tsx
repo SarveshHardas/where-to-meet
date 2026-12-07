@@ -139,7 +139,7 @@ export function GeoMesh() {
   return (
     <div
       ref={containerRef}
-      className="relative border border-border bg-surface p-3 sm:p-4"
+      className="relative rounded-lg border border-border bg-surface p-3 sm:p-4"
     >
       <div className="mb-2 flex items-center justify-between border-b border-border pb-2 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
         <span>Convergence Mesh · 4 Origins</span>

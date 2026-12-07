@@ -64,7 +64,7 @@ export function ProductDemo() {
           </p>
         </div>
 
-        <div className="mt-10 grid grid-cols-1 border border-border bg-background lg:grid-cols-12">
+        <div className="mt-10 grid grid-cols-1 overflow-hidden rounded-lg border border-border bg-background lg:grid-cols-12">
           {/* Left: Schematic Convergence Map */}
           <div className="wtm-demo-reveal border-b border-border p-5 sm:p-6 lg:col-span-7 lg:border-r lg:border-b-0">
             <div className="mb-4 flex items-center justify-between font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -74,7 +74,7 @@ export function ProductDemo() {
 
             <svg
               viewBox="0 0 520 320"
-              className="h-auto w-full border border-border bg-surface/60"
+              className="h-auto w-full rounded-md border border-border bg-surface/60"
               role="img"
               aria-label="Schematic diagram showing three participants converging on a calculated midpoint and nearby venue"
             >

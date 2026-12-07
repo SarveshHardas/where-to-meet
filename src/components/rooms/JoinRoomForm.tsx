@@ -23,7 +23,7 @@ export function JoinRoomForm() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-5 border border-border bg-background p-6 sm:p-8"
+      className="space-y-5 rounded-lg border border-border bg-background p-6 sm:p-8"
     >
       <div>
         <label
@@ -44,7 +44,7 @@ export function JoinRoomForm() {
           value={pin}
           onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
           placeholder="0000"
-          className="mt-2 w-full border border-border bg-surface px-3.5 py-3 text-center font-mono text-2xl tracking-[0.5em] text-foreground outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-accent"
+          className="mt-2 w-full rounded-md border border-border bg-surface px-3.5 py-3 text-center font-mono text-2xl tracking-[0.5em] text-foreground outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-accent"
         />
         <p className="mt-2 text-xs text-muted-foreground">
           Enter the 4-digit PIN shared by the room host. Leading zeros are
@@ -64,7 +64,7 @@ export function JoinRoomForm() {
       <button
         type="submit"
         disabled={isPending || pin.length !== 4}
-        className="w-full bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
+        className="w-full rounded-md bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
       >
         {isPending ? 'Joining room...' : 'Join Room'}
       </button>

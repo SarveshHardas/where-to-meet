@@ -67,7 +67,7 @@ export function Navbar({ isAuthenticated = false }: NavbarProps) {
           {isAuthenticated ? (
             <Link
               href="/dashboard"
-              className="bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               Dashboard
             </Link>
@@ -75,13 +75,13 @@ export function Navbar({ isAuthenticated = false }: NavbarProps) {
             <>
               <Link
                 href="/login"
-                className="px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 Sign In
               </Link>
               <Link
                 href="/login"
-                className="bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 Get Started
               </Link>
@@ -97,7 +97,7 @@ export function Navbar({ isAuthenticated = false }: NavbarProps) {
             aria-expanded={mobileOpen}
             aria-controls="mobile-nav-menu"
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="inline-flex h-9 w-9 items-center justify-center border border-border bg-surface text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-surface text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             {mobileOpen ? (
               <X className="h-4 w-4" aria-hidden="true" />
@@ -129,7 +129,7 @@ export function Navbar({ isAuthenticated = false }: NavbarProps) {
                 <Link
                   href="/dashboard"
                   onClick={() => setMobileOpen(false)}
-                  className="bg-primary px-4 py-2.5 text-center text-sm font-medium text-primary-foreground"
+                  className="rounded-md bg-primary px-4 py-2.5 text-center text-sm font-medium text-primary-foreground"
                 >
                   Dashboard
                 </Link>
@@ -138,14 +138,14 @@ export function Navbar({ isAuthenticated = false }: NavbarProps) {
                   <Link
                     href="/login"
                     onClick={() => setMobileOpen(false)}
-                    className="border border-border px-4 py-2.5 text-center text-sm font-medium text-foreground"
+                    className="rounded-md border border-border px-4 py-2.5 text-center text-sm font-medium text-foreground"
                   >
                     Sign In
                   </Link>
                   <Link
                     href="/login"
                     onClick={() => setMobileOpen(false)}
-                    className="bg-primary px-4 py-2.5 text-center text-sm font-medium text-primary-foreground"
+                    className="rounded-md bg-primary px-4 py-2.5 text-center text-sm font-medium text-primary-foreground"
                   >
                     Get Started
                   </Link>

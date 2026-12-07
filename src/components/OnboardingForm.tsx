@@ -35,7 +35,7 @@ export function OnboardingForm({
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-5 border border-border bg-background p-6 sm:p-8"
+      className="space-y-5 rounded-lg border border-border bg-background p-6 sm:p-8"
     >
       {email && (
         <div className="border-b border-border pb-3">
@@ -63,7 +63,7 @@ export function OnboardingForm({
           maxLength={80}
           defaultValue={defaultFullName}
           placeholder="Your full name"
-          className="mt-2 w-full border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
+          className="mt-2 w-full rounded-md border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
         />
       </div>
 
@@ -82,7 +82,7 @@ export function OnboardingForm({
           pattern="[a-z0-9_]{3,20}"
           defaultValue={defaultUsername}
           placeholder="your_username"
-          className="mt-2 w-full border border-border bg-surface px-3.5 py-2.5 font-mono text-sm text-foreground outline-none transition-colors focus:border-accent"
+          className="mt-2 w-full rounded-md border border-border bg-surface px-3.5 py-2.5 font-mono text-sm text-foreground outline-none transition-colors focus:border-accent"
         />
         <p className="mt-1.5 text-xs text-muted-foreground">
           3–20 lowercase letters, numbers, or underscores.
@@ -106,7 +106,7 @@ export function OnboardingForm({
             minLength={8}
             maxLength={128}
             placeholder="Minimum 8 characters"
-            className="w-full border border-border bg-surface py-2.5 pr-10 pl-3.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
+            className="w-full rounded-md border border-border bg-surface py-2.5 pr-10 pl-3.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
           />
           <button
             type="button"
@@ -139,7 +139,7 @@ export function OnboardingForm({
           minLength={8}
           maxLength={128}
           placeholder="Re-enter your password"
-          className="mt-2 w-full border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
+          className="mt-2 w-full rounded-md border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
         />
       </div>
 
@@ -155,7 +155,7 @@ export function OnboardingForm({
       <button
         type="submit"
         disabled={isPending}
-        className="w-full bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
+        className="w-full rounded-md bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
       >
         {isPending ? 'Completing setup...' : 'Complete Setup'}
       </button>

@@ -24,7 +24,7 @@ export function CreateRoomForm({ capacity, ttlHours }: CreateRoomFormProps) {
   }
 
   return (
-    <div className="space-y-5 border border-border bg-background p-6 sm:p-8">
+    <div className="space-y-5 rounded-lg border border-border bg-background p-6 sm:p-8">
       <div className="grid grid-cols-2 gap-4 border-b border-border pb-4">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -62,7 +62,7 @@ export function CreateRoomForm({ capacity, ttlHours }: CreateRoomFormProps) {
         type="button"
         onClick={handleCreate}
         disabled={isPending}
-        className="inline-flex w-full items-center justify-center gap-2 bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
+        className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
       >
         {isPending ? 'Creating room...' : 'Create Meeting Room'}
         <ArrowRight className="h-4 w-4" aria-hidden="true" />

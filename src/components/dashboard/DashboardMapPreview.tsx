@@ -1,6 +1,6 @@
 export function DashboardMapPreview() {
   return (
-    <div className="border border-border bg-surface p-4 sm:p-5">
+    <div className="rounded-lg border border-border bg-surface p-4 sm:p-5">
       <div className="mb-3 flex items-center justify-between border-b border-border pb-2 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
         <span>Midpoint Workspace</span>
         <span className="text-secondary-accent">Room-based · Opt-in</span>
@@ -8,7 +8,7 @@ export function DashboardMapPreview() {
 
       <svg
         viewBox="0 0 560 340"
-        className="h-auto w-full border border-border bg-background"
+        className="h-auto w-full rounded-md border border-border bg-background"
         role="img"
         aria-label="Cartographic illustration showing multiple starting points converging on a shared meeting zone"
       >

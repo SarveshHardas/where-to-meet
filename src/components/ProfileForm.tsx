@@ -57,7 +57,7 @@ export function ProfileForm({ user }: { user: SessionUser }) {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-6 border border-border bg-background p-6 sm:p-8">
+      <div className="space-y-6 rounded-lg border border-border bg-background p-6 sm:p-8">
         <div className="flex items-center justify-between gap-4 border-b border-border pb-4">
           <div className="min-w-0">
             <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -70,7 +70,7 @@ export function ProfileForm({ user }: { user: SessionUser }) {
           <form action={logoutAction}>
             <button
               type="submit"
-              className="border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:border-foreground/40"
+              className="rounded-md border border-border bg-surface px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:border-foreground/40"
             >
               Log out
             </button>
@@ -94,7 +94,7 @@ export function ProfileForm({ user }: { user: SessionUser }) {
               maxLength={80}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className="mt-2 w-full border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
+              className="mt-2 w-full rounded-md border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
             />
           </div>
 
@@ -113,7 +113,7 @@ export function ProfileForm({ user }: { user: SessionUser }) {
               pattern="[a-z0-9_]{3,20}"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="mt-2 w-full border border-border bg-surface px-3.5 py-2.5 font-mono text-sm text-foreground outline-none transition-colors focus:border-accent"
+              className="mt-2 w-full rounded-md border border-border bg-surface px-3.5 py-2.5 font-mono text-sm text-foreground outline-none transition-colors focus:border-accent"
             />
           </div>
 
@@ -137,7 +137,7 @@ export function ProfileForm({ user }: { user: SessionUser }) {
           <button
             type="submit"
             disabled={isPending}
-            className="w-full bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full rounded-md bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isPending ? 'Saving...' : 'Save Changes'}
           </button>
@@ -145,7 +145,7 @@ export function ProfileForm({ user }: { user: SessionUser }) {
       </div>
 
       {/* Password setup / update for existing OTP-only and password users */}
-      <div className="space-y-5 border border-border bg-background p-6 sm:p-8">
+      <div className="space-y-5 rounded-lg border border-border bg-background p-6 sm:p-8">
         <div className="border-b border-border pb-3">
           <h2 className="font-heading text-lg font-semibold text-foreground">
             Password Sign-In
@@ -173,7 +173,7 @@ export function ProfileForm({ user }: { user: SessionUser }) {
                 minLength={8}
                 maxLength={128}
                 placeholder="Minimum 8 characters"
-                className="w-full border border-border bg-surface py-2.5 pr-10 pl-3.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
+                className="w-full rounded-md border border-border bg-surface py-2.5 pr-10 pl-3.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
               />
               <button
                 type="button"
@@ -206,7 +206,7 @@ export function ProfileForm({ user }: { user: SessionUser }) {
               minLength={8}
               maxLength={128}
               placeholder="Re-enter your new password"
-              className="mt-2 w-full border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
+              className="mt-2 w-full rounded-md border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
             />
           </div>
 
@@ -230,7 +230,7 @@ export function ProfileForm({ user }: { user: SessionUser }) {
           <button
             type="submit"
             disabled={isPwdPending}
-            className="w-full border border-border bg-surface px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:border-foreground/40 disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full rounded-md border border-border bg-surface px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:border-foreground/40 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isPwdPending ? 'Updating password...' : 'Set / Update Password'}
           </button>

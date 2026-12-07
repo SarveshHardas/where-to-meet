@@ -115,11 +115,11 @@ export function EmailOtpForm({
   }
 
   return (
-    <div className="border border-border bg-background p-6 sm:p-8">
+    <div className="rounded-lg border border-border bg-background p-6 sm:p-8">
       <div
         role="tablist"
         aria-label="Sign in method"
-        className="mb-6 grid grid-cols-2 border border-border bg-surface p-1"
+        className="mb-6 grid grid-cols-2 rounded-md border border-border bg-surface p-1"
       >
         <button
           type="button"
@@ -128,7 +128,7 @@ export function EmailOtpForm({
           onClick={() => switchMode('password')}
           className={
             mode === 'password'
-              ? 'bg-background px-3 py-2 text-xs font-medium text-foreground'
+              ? 'rounded-sm bg-background px-3 py-2 text-xs font-medium text-foreground'
               : 'px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground'
           }
         >
@@ -141,7 +141,7 @@ export function EmailOtpForm({
           onClick={() => switchMode('otp')}
           className={
             mode === 'otp'
-              ? 'bg-background px-3 py-2 text-xs font-medium text-foreground'
+              ? 'rounded-sm bg-background px-3 py-2 text-xs font-medium text-foreground'
               : 'px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground'
           }
         >
@@ -168,7 +168,7 @@ export function EmailOtpForm({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="mt-2 w-full border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-accent"
+              className="mt-2 w-full rounded-md border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-accent"
             />
           </div>
 
@@ -199,7 +199,7 @@ export function EmailOtpForm({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
-                className="w-full border border-border bg-surface py-2.5 pr-10 pl-3.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-accent"
+                className="w-full rounded-md border border-border bg-surface py-2.5 pr-10 pl-3.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-accent"
               />
               <button
                 type="button"
@@ -237,7 +237,7 @@ export function EmailOtpForm({
           <button
             type="submit"
             disabled={isPending || !email.trim() || !password}
-            className="w-full bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full rounded-md bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isPending ? 'Signing in...' : 'Continue with Password'}
           </button>
@@ -272,7 +272,7 @@ export function EmailOtpForm({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="mt-2 w-full border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-accent"
+              className="mt-2 w-full rounded-md border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-accent"
             />
             <p className="mt-2 text-xs text-muted-foreground">
               We&apos;ll send a one-time 6-digit code to verify your email.
@@ -291,7 +291,7 @@ export function EmailOtpForm({
           <button
             type="submit"
             disabled={isPending || !email.trim()}
-            className="w-full bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full rounded-md bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isPending ? 'Sending code...' : 'Continue with Email OTP'}
           </button>
@@ -347,7 +347,7 @@ export function EmailOtpForm({
                 setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))
               }
               placeholder="000000"
-              className="mt-2 w-full border border-border bg-surface px-3.5 py-3 text-center font-mono text-xl tracking-[0.45em] text-foreground outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-accent"
+              className="mt-2 w-full rounded-md border border-border bg-surface px-3.5 py-3 text-center font-mono text-xl tracking-[0.45em] text-foreground outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-accent"
             />
           </div>
 
@@ -363,7 +363,7 @@ export function EmailOtpForm({
           <button
             type="submit"
             disabled={isPending || otp.length !== 6}
-            className="w-full bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full rounded-md bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isPending ? 'Verifying...' : 'Verify & Continue'}
           </button>
