@@ -1,24 +1,67 @@
-import type { Metadata } from "next";
-import "./globals.css";
-import { Noto_Sans, Playfair_Display } from "next/font/google";
-import { cn } from "@/lib/utils";
+import type { Metadata } from 'next'
+import Script from 'next/script'
+import {
+  Bricolage_Grotesque,
+  Instrument_Sans,
+  JetBrains_Mono,
+} from 'next/font/google'
+import { ThemeProvider } from '@/components/theme/ThemeProvider'
+import { cn } from '@/lib/utils'
+import './globals.css'
 
-const playfairDisplayHeading = Playfair_Display({subsets:['latin'],variable:'--font-heading'});
+const bricolageHeading = Bricolage_Grotesque({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-heading',
+})
 
-const notoSans = Noto_Sans({subsets:['latin'],variable:'--font-sans'});
+const instrumentSans = Instrument_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-sans',
+})
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500'],
+  variable: '--font-mono',
+})
 
 export const metadata: Metadata = {
-  title: "Where To Meet",
-  description: "Find the best place to meet up with friends and colleagues.",
-};
+  title: 'WhereToMeet — Different starting points. One place to meet.',
+  description:
+    'Share starting locations in a private room, compute a geographically fair midpoint, and pick a nearby venue everyone can reach.',
+}
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+const THEME_INIT_SCRIPT = `
+(function() {
+  try {
+    var stored = localStorage.getItem('wtm-theme');
+    var isDark = stored === 'dark' || (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+  } catch (e) {}
+})();
+`
+
+export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html
       lang="en"
-      className={cn("h-full", "antialiased", "font-sans", notoSans.variable, playfairDisplayHeading.variable)}
+      suppressHydrationWarning
+      className={cn(
+        'h-full antialiased font-sans',
+        instrumentSans.variable,
+        bricolageHeading.variable,
+        jetbrainsMono.variable
+      )}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col bg-background text-foreground selection:bg-accent selection:text-accent-foreground">
+        <Script id="wtm-theme-init" strategy="beforeInteractive">
+          {THEME_INIT_SCRIPT}
+        </Script>
+        <ThemeProvider>{children}</ThemeProvider>
+      </body>
     </html>
-  );
+  )
 }
