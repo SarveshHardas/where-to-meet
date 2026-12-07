@@ -66,10 +66,10 @@ export function Navbar({ isAuthenticated = false }: NavbarProps) {
           <ThemeToggle />
           {isAuthenticated ? (
             <Link
-              href="/profile"
-              className="border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground transition-colors hover:border-foreground/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              href="/dashboard"
+              className="bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              Profile
+              Dashboard
             </Link>
           ) : (
             <>
@@ -127,11 +127,11 @@ export function Navbar({ isAuthenticated = false }: NavbarProps) {
             <div className="mt-2 flex flex-col gap-2 border-t border-border pt-3">
               {isAuthenticated ? (
                 <Link
-                  href="/profile"
+                  href="/dashboard"
                   onClick={() => setMobileOpen(false)}
-                  className="border border-border bg-surface px-4 py-2.5 text-center text-sm font-medium text-foreground"
+                  className="bg-primary px-4 py-2.5 text-center text-sm font-medium text-primary-foreground"
                 >
-                  Profile
+                  Dashboard
                 </Link>
               ) : (
                 <>
