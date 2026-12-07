@@ -488,6 +488,47 @@ export async function updateProfileAction(formData: FormData) {
   return { ok: true as const }
 }
 
+const updatePasswordSchema = z
+  .object({
+    password: passwordSchema,
+    confirm_password: z.string(),
+  })
+  .refine((data) => data.password === data.confirm_password, {
+    message: 'Passwords do not match.',
+    path: ['confirm_password'],
+  })
+
+export async function updatePasswordAction(formData: FormData) {
+  const user = await getSessionUser()
+  if (!user) redirect('/login')
+
+  const parsed = updatePasswordSchema.safeParse({
+    password: formData.get('password'),
+    confirm_password: formData.get('confirm_password'),
+  })
+
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      error: parsed.error.issues[0]?.message ?? 'Invalid password.',
+    }
+  }
+
+  const supabase = await createClient()
+  const { error } = await supabase.auth.updateUser({
+    password: parsed.data.password,
+  })
+
+  if (error) {
+    return {
+      ok: false as const,
+      error: error.message || 'Could not update password. Please try again.',
+    }
+  }
+
+  return { ok: true as const }
+}
+
 export async function logoutAction() {
   const supabase = await createClient()
   await supabase.auth.signOut()
