@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState, useSyncExternalStore, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, Copy, LogOut, XCircle } from 'lucide-react'
 import { closeRoomAction, leaveRoomAction } from '@/app/actions/rooms'
@@ -56,10 +56,18 @@ export function RoomWaitingClient({ room }: RoomWaitingClientProps) {
     })
   }
 
-  const expiresFormatted = new Date(room.expiresAt).toLocaleString(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  })
+  const isClient = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  )
+
+  const expiresFormatted = isClient
+    ? new Date(room.expiresAt).toLocaleString(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      })
+    : `${new Date(room.expiresAt).toISOString().slice(0, 16).replace('T', ' ')} UTC`
 
   return (
     <div className="space-y-6">
