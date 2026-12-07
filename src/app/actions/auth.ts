@@ -1,5 +1,6 @@
 'use server'
 
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
@@ -18,6 +19,8 @@ import {
 const OTP_EMAIL_LIMIT = 5
 const OTP_IP_LIMIT = 15
 const OTP_VERIFY_LIMIT = 10
+const PASSWORD_LOGIN_EMAIL_LIMIT = 10
+const PASSWORD_LOGIN_IP_LIMIT = 25
 const OTP_WINDOW_SEC = 900 // 15 minutes
 const RESEND_COOLDOWN_SEC = 60
 
@@ -33,7 +36,12 @@ const otpSchema = z
   .trim()
   .regex(/^\d{6}$/, 'Enter the 6-digit verification code from your email.')
 
-const profileSchema = z.object({
+const passwordSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters.')
+  .max(128, 'Password must be 128 characters or fewer.')
+
+const profileFieldsSchema = z.object({
   full_name: z
     .string()
     .trim()
@@ -48,6 +56,16 @@ const profileSchema = z.object({
       'Username must be 3–20 lowercase letters, numbers, or underscores.'
     ),
 })
+
+const onboardingSchema = profileFieldsSchema
+  .extend({
+    password: passwordSchema,
+    confirm_password: z.string(),
+  })
+  .refine((data) => data.password === data.confirm_password, {
+    message: 'Passwords do not match.',
+    path: ['confirm_password'],
+  })
 
 export async function requestEmailOtpAction(emailInput: string) {
   const parsedEmail = emailSchema.safeParse(emailInput)
@@ -213,24 +231,189 @@ export async function verifyEmailOtpAction(
   redirect(sanitizeRedirectPath(nextInput))
 }
 
+export async function signInWithPasswordAction(
+  emailInput: string,
+  passwordInput: string,
+  nextInput?: string
+) {
+  const parsedEmail = emailSchema.safeParse(emailInput)
+  if (!parsedEmail.success) {
+    return {
+      ok: false as const,
+      error: parsedEmail.error.issues[0]?.message ?? 'Enter a valid email address.',
+    }
+  }
+
+  if (!passwordInput || passwordInput.length > 128) {
+    return { ok: false as const, error: 'Enter your password.' }
+  }
+
+  const email = parsedEmail.data
+
+  try {
+    const ip = await getClientIp()
+
+    const ipRate = await consumeRateLimit({
+      key: `pwd_login:ip:${ip}`,
+      limit: PASSWORD_LOGIN_IP_LIMIT,
+      windowSeconds: OTP_WINDOW_SEC,
+    })
+    if (!ipRate.allowed) {
+      const mins = Math.ceil(ipRate.retryAfterSeconds / 60)
+      return {
+        ok: false as const,
+        error: `Too many sign-in attempts from this network. Try again in ${mins} minute${mins === 1 ? '' : 's'}.`,
+      }
+    }
+
+    const emailRate = await consumeRateLimit({
+      key: `pwd_login:email:${email}`,
+      limit: PASSWORD_LOGIN_EMAIL_LIMIT,
+      windowSeconds: OTP_WINDOW_SEC,
+    })
+    if (!emailRate.allowed) {
+      const mins = Math.ceil(emailRate.retryAfterSeconds / 60)
+      return {
+        ok: false as const,
+        error: `Too many failed sign-in attempts. Try again in ${mins} minute${mins === 1 ? '' : 's'}.`,
+      }
+    }
+  } catch {
+    return {
+      ok: false as const,
+      error:
+        'Authentication rate limiting is temporarily unavailable. Please try again shortly.',
+    }
+  }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email,
+    password: passwordInput,
+  })
+
+  if (error || !data.user) {
+    return {
+      ok: false as const,
+      error: 'Invalid email or password. If you only used OTP before, sign in with Email OTP.',
+    }
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .upsert(
+      {
+        id: data.user.id,
+        email: data.user.email ?? email,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'id' }
+    )
+    .select('id, full_name, username')
+    .single<{ id: string; full_name: string | null; username: string | null }>()
+
+  if (!isProfileComplete(profile)) {
+    redirect('/onboarding')
+  }
+
+  redirect(sanitizeRedirectPath(nextInput))
+}
+
+export async function requestPasswordResetAction(emailInput: string) {
+  const parsedEmail = emailSchema.safeParse(emailInput)
+  if (!parsedEmail.success) {
+    return {
+      ok: false as const,
+      error: parsedEmail.error.issues[0]?.message ?? 'Enter a valid email address.',
+    }
+  }
+
+  const email = parsedEmail.data
+
+  try {
+    const ip = await getClientIp()
+    const ipRate = await consumeRateLimit({
+      key: `pwd_reset:ip:${ip}`,
+      limit: OTP_IP_LIMIT,
+      windowSeconds: OTP_WINDOW_SEC,
+    })
+    const cooldown = await consumeResendCooldown({
+      key: `pwd_reset:cooldown:${email}`,
+      cooldownSeconds: RESEND_COOLDOWN_SEC,
+    })
+    if (!ipRate.allowed || !cooldown.allowed) {
+      return {
+        ok: false as const,
+        error: 'Please wait before requesting another password reset email.',
+      }
+    }
+  } catch {
+    return {
+      ok: false as const,
+      error:
+        'Authentication rate limiting is temporarily unavailable. Please try again shortly.',
+    }
+  }
+
+  const headerStore = await headers()
+  const origin =
+    headerStore.get('origin') ??
+    `${headerStore.get('x-forwarded-proto') ?? 'http'}://${headerStore.get('host') ?? 'localhost:3000'}`
+
+  const supabase = await createClient()
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${origin}/auth/callback?next=/profile`,
+  })
+
+  if (error) {
+    return {
+      ok: false as const,
+      error: 'Unable to send password reset email right now.',
+    }
+  }
+
+  return {
+    ok: true as const,
+    message:
+      'If an account exists for that email, a password reset link has been sent.',
+  }
+}
+
 export async function completeOnboardingAction(formData: FormData) {
   const user = await getSessionUser()
   if (!user) redirect('/login')
 
-  const parsed = profileSchema.safeParse({
+  const parsed = onboardingSchema.safeParse({
     full_name: formData.get('full_name'),
     username: formData.get('username'),
+    password: formData.get('password'),
+    confirm_password: formData.get('confirm_password'),
   })
 
   if (!parsed.success) {
     return {
       ok: false as const,
-      error: parsed.error.issues[0]?.message ?? 'Invalid profile details.',
+      error: parsed.error.issues[0]?.message ?? 'Invalid onboarding details.',
     }
   }
 
   const supabase = await createClient()
-  const { error } = await supabase
+
+  // Set password in Supabase Auth first so profile completion only occurs if both succeed
+  const { error: passwordError } = await supabase.auth.updateUser({
+    password: parsed.data.password,
+  })
+
+  if (passwordError) {
+    return {
+      ok: false as const,
+      error:
+        passwordError.message ||
+        'Could not set your password. Please choose a stronger password and try again.',
+    }
+  }
+
+  const { error: profileError } = await supabase
     .from('profiles')
     .upsert(
       {
@@ -243,8 +426,8 @@ export async function completeOnboardingAction(formData: FormData) {
       { onConflict: 'id' }
     )
 
-  if (error) {
-    if (error.code === '23505') {
+  if (profileError) {
+    if (profileError.code === '23505') {
       return {
         ok: false as const,
         error: 'That username is already taken. Try another one.',
@@ -265,7 +448,7 @@ export async function updateProfileAction(formData: FormData) {
   const user = await getSessionUser()
   if (!user) redirect('/login')
 
-  const parsed = profileSchema.safeParse({
+  const parsed = profileFieldsSchema.safeParse({
     full_name: formData.get('full_name'),
     username: formData.get('username'),
   })

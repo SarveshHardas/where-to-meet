@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
 import { completeOnboardingAction } from '@/app/actions/auth'
 
 interface OnboardingFormProps {
@@ -14,6 +15,7 @@ export function OnboardingForm({
   defaultFullName,
   defaultUsername,
 }: OnboardingFormProps) {
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
 
@@ -49,7 +51,7 @@ export function OnboardingForm({
           htmlFor="full_name"
           className="block font-mono text-xs uppercase tracking-wider text-muted-foreground"
         >
-          Display name
+          Full name
         </label>
         <input
           id="full_name"
@@ -60,7 +62,7 @@ export function OnboardingForm({
           minLength={2}
           maxLength={80}
           defaultValue={defaultFullName}
-          placeholder="Your display name"
+          placeholder="Your full name"
           className="mt-2 w-full border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
         />
       </div>
@@ -87,6 +89,60 @@ export function OnboardingForm({
         </p>
       </div>
 
+      <div>
+        <label
+          htmlFor="onboarding-password"
+          className="block font-mono text-xs uppercase tracking-wider text-muted-foreground"
+        >
+          Password
+        </label>
+        <div className="relative mt-2">
+          <input
+            id="onboarding-password"
+            name="password"
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="new-password"
+            required
+            minLength={8}
+            maxLength={128}
+            placeholder="Minimum 8 characters"
+            className="w-full border border-border bg-surface py-2.5 pr-10 pl-3.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((prev) => !prev)}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground"
+          >
+            {showPassword ? (
+              <EyeOff className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Eye className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <label
+          htmlFor="onboarding-confirm-password"
+          className="block font-mono text-xs uppercase tracking-wider text-muted-foreground"
+        >
+          Confirm password
+        </label>
+        <input
+          id="onboarding-confirm-password"
+          name="confirm_password"
+          type={showPassword ? 'text' : 'password'}
+          autoComplete="new-password"
+          required
+          minLength={8}
+          maxLength={128}
+          placeholder="Re-enter your password"
+          className="mt-2 w-full border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground outline-none transition-colors focus:border-accent"
+        />
+      </div>
+
       {error && (
         <p
           role="alert"
@@ -101,7 +157,7 @@ export function OnboardingForm({
         disabled={isPending}
         className="w-full bg-primary px-4 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {isPending ? 'Saving profile...' : 'Complete Setup'}
+        {isPending ? 'Completing setup...' : 'Complete Setup'}
       </button>
     </form>
   )

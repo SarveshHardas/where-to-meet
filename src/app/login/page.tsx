@@ -47,10 +47,10 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
               Authentication
             </p>
             <h1 className="mt-2 font-heading text-3xl font-semibold tracking-tight text-foreground">
-              Sign in with email
+              Sign in to WhereToMeet
             </h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              Enter your email address to receive a 6-digit verification code.
+              Use your email and password, or sign in with a 6-digit email code.
             </p>
           </div>
 
