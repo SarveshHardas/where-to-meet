@@ -1,0 +1,251 @@
+'use client'
+
+import { useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
+import { Check, Copy, LogOut, XCircle } from 'lucide-react'
+import { closeRoomAction, leaveRoomAction } from '@/app/actions/rooms'
+import type { RoomDetails } from '@/lib/rooms/service'
+
+interface RoomWaitingClientProps {
+  room: RoomDetails
+}
+
+export function RoomWaitingClient({ room }: RoomWaitingClientProps) {
+  const router = useRouter()
+  const [copiedField, setCopiedField] = useState<'pin' | 'link' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [isPending, startTransition] = useTransition()
+
+  const invitePath = `/rooms/invite?token=${encodeURIComponent(room.inviteToken)}`
+  const isHost = room.viewerRole === 'host'
+  const isActive = room.status === 'waiting' || room.status === 'searching'
+
+  const hostMember = room.members.find((m) => m.role === 'host')
+
+  async function handleCopy(field: 'pin' | 'link') {
+    const value =
+      field === 'pin' ? room.pin : `${window.location.origin}${invitePath}`
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopiedField(field)
+      window.setTimeout(() => setCopiedField(null), 2000)
+    } catch {
+      setError('Could not copy to clipboard.')
+    }
+  }
+
+  function handleLeave() {
+    setError(null)
+    startTransition(async () => {
+      const res = await leaveRoomAction(room.id)
+      if (res && !res.ok) {
+        setError(res.error)
+      }
+    })
+  }
+
+  function handleCloseRoom() {
+    setError(null)
+    startTransition(async () => {
+      const res = await closeRoomAction(room.id)
+      if (!res.ok) {
+        setError(res.error)
+        return
+      }
+      router.refresh()
+    })
+  }
+
+  const expiresFormatted = new Date(room.expiresAt).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
+
+  return (
+    <div className="space-y-6">
+      {/* Status + PIN header */}
+      <div className="border border-border bg-background p-6 sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
+          <div>
+            <p className="font-mono text-xs uppercase tracking-[0.18em] text-accent">
+              {isActive ? 'Waiting Room' : 'Room Closed'}
+            </p>
+            <h1 className="mt-1.5 font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+              {isActive
+                ? 'Ready for participants'
+                : 'This room is no longer active'}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Hosted by{' '}
+              <span className="font-medium text-foreground">
+                {hostMember?.fullName ?? 'Host'}
+              </span>
+              {hostMember?.username ? ` (@${hostMember.username})` : ''}
+            </p>
+          </div>
+
+          <div className="border border-border bg-surface px-4 py-2.5 text-right">
+            <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              Status
+            </p>
+            <p className="mt-0.5 font-mono text-xs font-semibold uppercase text-foreground">
+              {room.status}
+            </p>
+          </div>
+        </div>
+
+        {/* Invitation Sharing Controls */}
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="border border-border bg-surface p-4">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                4-Digit Room PIN
+              </span>
+              <button
+                type="button"
+                onClick={() => handleCopy('pin')}
+                disabled={!isActive}
+                className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-foreground transition-colors hover:text-accent disabled:opacity-40"
+              >
+                {copiedField === 'pin' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-secondary-accent" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy PIN
+                  </>
+                )}
+              </button>
+            </div>
+            <p className="mt-2 font-mono text-3xl font-semibold tracking-[0.3em] text-foreground">
+              {room.pin}
+            </p>
+          </div>
+
+          <div className="flex flex-col justify-between border border-border bg-surface p-4">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                Invitation Link
+              </span>
+              <button
+                type="button"
+                onClick={() => handleCopy('link')}
+                disabled={!isActive}
+                className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-foreground transition-colors hover:text-accent disabled:opacity-40"
+              >
+                {copiedField === 'link' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-secondary-accent" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy Link
+                  </>
+                )}
+              </button>
+            </div>
+            <p className="mt-2 truncate font-mono text-xs text-muted-foreground">
+              {invitePath}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-muted-foreground">
+          <span>
+            Participants: {room.members.length} / {room.capacity}
+          </span>
+          <span>Expires: {expiresFormatted}</span>
+        </div>
+      </div>
+
+      {/* Members List */}
+      <div className="border border-border bg-background p-6 sm:p-8">
+        <div className="flex items-center justify-between border-b border-border pb-3">
+          <h2 className="font-heading text-lg font-semibold text-foreground">
+            Participants
+          </h2>
+          <span className="font-mono text-xs text-muted-foreground">
+            {room.members.length} joined
+          </span>
+        </div>
+
+        <ul className="divide-y divide-border">
+          {room.members.map((member) => (
+            <li
+              key={member.userId}
+              className="flex items-center justify-between py-3.5"
+            >
+              <div>
+                <p className="text-sm font-medium text-foreground">
+                  {member.fullName ?? 'Unnamed user'}
+                </p>
+                {member.username && (
+                  <p className="font-mono text-xs text-muted-foreground">
+                    @{member.username}
+                  </p>
+                )}
+              </div>
+              <span
+                className={
+                  member.role === 'host'
+                    ? 'border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-accent'
+                    : 'border border-border bg-surface px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground'
+                }
+              >
+                {member.role}
+              </span>
+            </li>
+          ))}
+        </ul>
+
+        {isActive && (
+          <p className="mt-4 border-t border-border pt-4 text-xs text-muted-foreground">
+            Waiting for everyone to join. Live participant updates and location
+            sharing will be added in the next stage.
+          </p>
+        )}
+      </div>
+
+      {error && (
+        <p
+          role="alert"
+          className="border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+        >
+          {error}
+        </p>
+      )}
+
+      {/* Room Actions */}
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {!isHost && (
+          <button
+            type="button"
+            onClick={handleLeave}
+            disabled={isPending}
+            className="inline-flex items-center gap-2 border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:border-destructive hover:text-destructive disabled:opacity-50"
+          >
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            {isPending ? 'Leaving...' : 'Leave Room'}
+          </button>
+        )}
+
+        {isHost && isActive && (
+          <button
+            type="button"
+            onClick={handleCloseRoom}
+            disabled={isPending}
+            className="inline-flex items-center gap-2 border border-destructive/50 bg-destructive/10 px-4 py-2.5 text-sm font-medium text-destructive transition-colors hover:bg-destructive hover:text-white disabled:opacity-50"
+          >
+            <XCircle className="h-4 w-4" aria-hidden="true" />
+            {isPending ? 'Closing...' : 'Close Room'}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
