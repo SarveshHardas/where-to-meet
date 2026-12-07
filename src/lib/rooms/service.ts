@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db'
 import {
+  participantLocations,
   profiles,
   roomMembers,
   rooms,
@@ -393,15 +394,26 @@ export async function leaveRoomForUser(
     }
   }
 
-  await db
-    .delete(roomMembers)
-    .where(
-      and(
-        eq(roomMembers.roomId, roomId),
-        eq(roomMembers.userId, userId),
-        eq(roomMembers.role, 'member')
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(participantLocations)
+      .where(
+        and(
+          eq(participantLocations.roomId, roomId),
+          eq(participantLocations.userId, userId)
+        )
       )
-    )
+
+    await tx
+      .delete(roomMembers)
+      .where(
+        and(
+          eq(roomMembers.roomId, roomId),
+          eq(roomMembers.userId, userId),
+          eq(roomMembers.role, 'member')
+        )
+      )
+  })
 
   return { ok: true }
 }
