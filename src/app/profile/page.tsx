@@ -19,12 +19,18 @@ export default async function ProfilePage() {
           >
             WhereToMeet
           </Link>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <Link
-              href="/"
+              href="/rooms/create"
               className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
-              Home
+              Create Room
+            </Link>
+            <Link
+              href="/rooms/join"
+              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              Join Room
             </Link>
             <ThemeToggle />
           </div>
