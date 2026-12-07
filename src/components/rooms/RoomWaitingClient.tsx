@@ -1,20 +1,124 @@
 'use client'
 
-import { useState, useSyncExternalStore, useTransition } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, Copy, LogOut, XCircle } from 'lucide-react'
 import { closeRoomAction, leaveRoomAction } from '@/app/actions/rooms'
+import { createClient } from '@/lib/client'
 import type { RoomDetails } from '@/lib/rooms/service'
 
 interface RoomWaitingClientProps {
   room: RoomDetails
+  currentUserId: string
 }
 
-export function RoomWaitingClient({ room }: RoomWaitingClientProps) {
+type SyncState = 'connecting' | 'live' | 'reconnecting'
+
+export function RoomWaitingClient({
+  room: initialRoom,
+  currentUserId,
+}: RoomWaitingClientProps) {
   const router = useRouter()
+  const [room, setRoom] = useState<RoomDetails>(initialRoom)
+  const [onlineUserIds, setOnlineUserIds] = useState<string[]>([])
+  const [syncState, setSyncState] = useState<SyncState>('connecting')
   const [copiedField, setCopiedField] = useState<'pin' | 'link' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
+
+  const isClient = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  )
+
+  const refreshRoomState = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/rooms/${initialRoom.id}`, {
+        cache: 'no-store',
+      })
+      if (res.status === 404 || res.status === 401) {
+        router.replace('/dashboard')
+        return
+      }
+      if (!res.ok) return
+      const payload = (await res.json()) as { room?: RoomDetails }
+      if (payload.room) {
+        setRoom(payload.room)
+      }
+    } catch {
+      // Transient network error; next reconnect or event will reconcile
+    }
+  }, [initialRoom.id, router])
+
+  useEffect(() => {
+    const supabase = createClient()
+    let active = true
+
+    const channel = supabase.channel(`room:${initialRoom.id}`, {
+      config: {
+        presence: {
+          key: currentUserId,
+        },
+      },
+    })
+
+    channel
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'room_members',
+          filter: `room_id=eq.${initialRoom.id}`,
+        },
+        () => {
+          if (active) void refreshRoomState()
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'rooms',
+          filter: `id=eq.${initialRoom.id}`,
+        },
+        () => {
+          if (active) void refreshRoomState()
+        }
+      )
+      .on('presence', { event: 'sync' }, () => {
+        if (!active) return
+        const state = channel.presenceState()
+        setOnlineUserIds(Object.keys(state))
+      })
+      .subscribe(async (status) => {
+        if (!active) return
+        if (status === 'SUBSCRIBED') {
+          setSyncState('live')
+          await channel.track({ userId: currentUserId })
+          await refreshRoomState()
+        } else if (
+          status === 'CHANNEL_ERROR' ||
+          status === 'TIMED_OUT' ||
+          status === 'CLOSED'
+        ) {
+          setSyncState('reconnecting')
+        }
+      })
+
+    return () => {
+      active = false
+      void supabase.removeChannel(channel)
+    }
+  }, [currentUserId, initialRoom.id, refreshRoomState])
 
   const invitePath = `/rooms/invite?token=${encodeURIComponent(room.inviteToken)}`
   const isHost = room.viewerRole === 'host'
@@ -52,15 +156,10 @@ export function RoomWaitingClient({ room }: RoomWaitingClientProps) {
         setError(res.error)
         return
       }
+      await refreshRoomState()
       router.refresh()
     })
   }
-
-  const isClient = useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false
-  )
 
   const expiresFormatted = isClient
     ? new Date(room.expiresAt).toLocaleString(undefined, {
@@ -92,13 +191,27 @@ export function RoomWaitingClient({ room }: RoomWaitingClientProps) {
             </p>
           </div>
 
-          <div className="border border-border bg-surface px-4 py-2.5 text-right">
-            <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-              Status
-            </p>
-            <p className="mt-0.5 font-mono text-xs font-semibold uppercase text-foreground">
-              {room.status}
-            </p>
+          <div className="flex items-center gap-2.5">
+            <div className="border border-border bg-surface px-3 py-2 text-right">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                Sync
+              </p>
+              <p className="mt-0.5 font-mono text-xs font-medium uppercase text-secondary-accent">
+                {syncState === 'live'
+                  ? 'Live'
+                  : syncState === 'reconnecting'
+                    ? 'Reconnecting'
+                    : 'Connecting'}
+              </p>
+            </div>
+            <div className="border border-border bg-surface px-4 py-2 text-right">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                Status
+              </p>
+              <p className="mt-0.5 font-mono text-xs font-semibold uppercase text-foreground">
+                {room.status}
+              </p>
+            </div>
           </div>
         </div>
 
@@ -183,38 +296,54 @@ export function RoomWaitingClient({ room }: RoomWaitingClientProps) {
         </div>
 
         <ul className="divide-y divide-border">
-          {room.members.map((member) => (
-            <li
-              key={member.userId}
-              className="flex items-center justify-between py-3.5"
-            >
-              <div>
-                <p className="text-sm font-medium text-foreground">
-                  {member.fullName ?? 'Unnamed user'}
-                </p>
-                {member.username && (
-                  <p className="font-mono text-xs text-muted-foreground">
-                    @{member.username}
-                  </p>
-                )}
-              </div>
-              <span
-                className={
-                  member.role === 'host'
-                    ? 'border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-accent'
-                    : 'border border-border bg-surface px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground'
-                }
+          {room.members.map((member) => {
+            const isOnline =
+              member.userId === currentUserId ||
+              onlineUserIds.includes(member.userId)
+            return (
+              <li
+                key={member.userId}
+                className="flex items-center justify-between py-3.5"
               >
-                {member.role}
-              </span>
-            </li>
-          ))}
+                <div className="flex items-center gap-3">
+                  <span
+                    aria-label={isOnline ? 'Online' : 'Offline'}
+                    title={isOnline ? 'Online' : 'Offline'}
+                    className={
+                      isOnline
+                        ? 'h-2 w-2 rounded-full bg-secondary-accent'
+                        : 'h-2 w-2 rounded-full bg-border'
+                    }
+                  />
+                  <div>
+                    <p className="text-sm font-medium text-foreground">
+                      {member.fullName ?? 'Unnamed user'}
+                    </p>
+                    {member.username && (
+                      <p className="font-mono text-xs text-muted-foreground">
+                        @{member.username}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <span
+                  className={
+                    member.role === 'host'
+                      ? 'border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-accent'
+                      : 'border border-border bg-surface px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground'
+                  }
+                >
+                  {member.role}
+                </span>
+              </li>
+            )
+          })}
         </ul>
 
         {isActive && (
           <p className="mt-4 border-t border-border pt-4 text-xs text-muted-foreground">
-            Waiting for everyone to join. Live participant updates and location
-            sharing will be added in the next stage.
+            Participant joins, departures, and room status changes update
+            automatically in real time.
           </p>
         )}
       </div>

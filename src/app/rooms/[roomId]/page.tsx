@@ -24,7 +24,7 @@ export default async function RoomPage({ params }: RoomPageProps) {
       <AppNavbar />
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-10 sm:px-6">
-        <RoomWaitingClient room={room} />
+        <RoomWaitingClient room={room} currentUserId={user.id} />
       </main>
     </div>
   )
