@@ -7,6 +7,9 @@ export const profiles = pgTable('profiles', {
   username: text('username').unique(),
   email: text('email'),
   avatarUrl: text('avatar_url'),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
 })
 

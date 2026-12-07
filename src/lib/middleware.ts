@@ -39,10 +39,19 @@ export async function updateSession(request: NextRequest) {
 
   // IMPORTANT: If you remove getClaims() and you use server-side rendering
   // with the Supabase client, your users may be randomly logged out.
-  await supabase.auth.getClaims()
+  const { data } = await supabase.auth.getClaims()
+  const user = data?.claims
 
-  // Route-level auth redirects stay in pages/actions until Stage 2 migrates
-  // existing wtm_session routes to Supabase Auth.
+  const pathname = request.nextUrl.pathname
+  const isProtected =
+    pathname.startsWith('/onboarding') || pathname.startsWith('/profile')
+
+  if (!user && isProtected) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/login'
+    url.searchParams.set('next', pathname)
+    return NextResponse.redirect(url)
+  }
 
   // IMPORTANT: You *must* return the supabaseResponse object as it is.
   // If you're creating a new response object with NextResponse.next() make sure to:
