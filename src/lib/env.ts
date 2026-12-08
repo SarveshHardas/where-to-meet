@@ -18,11 +18,16 @@ const redisEnvSchema = z.object({
     .min(1, 'UPSTASH_REDIS_REST_TOKEN is required'),
 })
 
+const geoapifyEnvSchema = z.object({
+  GEOAPIFY_API_KEY: z.string().min(1, 'GEOAPIFY_API_KEY is required'),
+})
+
 const serverEnvSchema = databaseEnvSchema.extend(redisEnvSchema.shape)
 
 export type PublicEnv = z.infer<typeof publicEnvSchema>
 export type DatabaseEnv = z.infer<typeof databaseEnvSchema>
 export type RedisEnv = z.infer<typeof redisEnvSchema>
+export type GeoapifyEnv = z.infer<typeof geoapifyEnvSchema>
 export type ServerEnv = z.infer<typeof serverEnvSchema>
 
 function formatZodErrors(error: z.ZodError): string {
@@ -80,6 +85,22 @@ export function getRedisEnv(): RedisEnv {
   if (!parsed.success) {
     throw new Error(
       `Invalid or missing Redis environment variables:\n${formatZodErrors(parsed.error)}`
+    )
+  }
+
+  return parsed.data
+}
+
+export function getGeoapifyEnv(): GeoapifyEnv {
+  assertServerOnly()
+
+  const parsed = geoapifyEnvSchema.safeParse({
+    GEOAPIFY_API_KEY: process.env.GEOAPIFY_API_KEY,
+  })
+
+  if (!parsed.success) {
+    throw new Error(
+      `Invalid or missing Geoapify environment variables:\n${formatZodErrors(parsed.error)}`
     )
   }
 
