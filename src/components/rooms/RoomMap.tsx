@@ -12,6 +12,7 @@ import {
   useMapEvents,
 } from 'react-leaflet'
 import type { LocationSource } from '@/lib/db/schema'
+import type { RoomOptimizationResult } from '@/lib/locations/optimization/types'
 import type { ParticipantLocationInfo } from '@/lib/locations/service'
 
 export interface DraftLocationPin {
@@ -27,6 +28,7 @@ interface RoomMapProps {
   currentUserId: string
   draftPin: DraftLocationPin | null
   pickerActive: boolean
+  optimization?: RoomOptimizationResult | null
   onPickCoordinates?: (lat: number, lng: number) => void
 }
 
@@ -63,12 +65,25 @@ function createPinIcon(label: string, variant: 'self' | 'peer' | 'draft') {
   })
 }
 
+function createOptimizationIcon(label: 'GM' | 'MM') {
+  const bg = label === 'GM' ? '#b45309' : '#1e3a5f'
+  return L.divIcon({
+    className: 'wtm-opt-pin',
+    html: `<div style="width:34px;height:34px;border-radius:8px;background:${bg};color:#faf8f4;border:2px solid #faf8f4;display:flex;align-items:center;justify-content:center;font-family:ui-monospace,monospace;font-size:11px;font-weight:700;box-shadow:0 3px 8px rgba(0,0,0,0.32);">${label}</div>`,
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+    popupAnchor: [0, -17],
+  })
+}
+
 function MapViewportController({
   locations,
   draftPin,
+  optimization,
 }: {
   locations: ParticipantLocationInfo[]
   draftPin: DraftLocationPin | null
+  optimization?: RoomOptimizationResult | null
 }) {
   const map = useMap()
 
@@ -80,23 +95,34 @@ function MapViewportController({
       return
     }
 
-    if (locations.length === 0) {
+    const points: [number, number][] = locations.map((loc) => [
+      loc.latitude,
+      loc.longitude,
+    ])
+    if (optimization) {
+      points.push([
+        optimization.geometricMedian.latitude,
+        optimization.geometricMedian.longitude,
+      ])
+      points.push([
+        optimization.minimax.latitude,
+        optimization.minimax.longitude,
+      ])
+    }
+
+    if (points.length === 0) {
       map.setView([20, 0], 2, { animate: false })
       return
     }
 
-    if (locations.length === 1) {
-      map.setView([locations[0].latitude, locations[0].longitude], 13, {
-        animate: true,
-      })
+    if (points.length === 1) {
+      map.setView(points[0], 13, { animate: true })
       return
     }
 
-    const bounds = L.latLngBounds(
-      locations.map((loc) => [loc.latitude, loc.longitude] as [number, number])
-    )
+    const bounds = L.latLngBounds(points)
     map.fitBounds(bounds, { padding: [48, 48], maxZoom: 14, animate: true })
-  }, [draftPin, locations, map])
+  }, [draftPin, locations, map, optimization])
 
   return null
 }
@@ -122,9 +148,23 @@ export function RoomMap({
   currentUserId,
   draftPin,
   pickerActive,
+  optimization = null,
   onPickCoordinates,
 }: RoomMapProps) {
   const draftIcon = useMemo(() => createPinIcon('PIN', 'draft'), [])
+  const gmIcon = useMemo(() => createOptimizationIcon('GM'), [])
+  const mmIcon = useMemo(() => createOptimizationIcon('MM'), [])
+
+  const optPointsOverlap = Boolean(
+    optimization &&
+      Math.abs(
+        optimization.geometricMedian.latitude - optimization.minimax.latitude
+      ) < 0.0005 &&
+      Math.abs(
+        optimization.geometricMedian.longitude -
+          optimization.minimax.longitude
+      ) < 0.0005
+  )
 
   return (
     <div className="relative overflow-hidden rounded-lg border border-border bg-surface">
@@ -149,7 +189,11 @@ export function RoomMap({
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
 
-          <MapViewportController locations={locations} draftPin={draftPin} />
+          <MapViewportController
+            locations={locations}
+            draftPin={draftPin}
+            optimization={optimization}
+          />
           <MapClickPicker active={pickerActive} onPick={onPickCoordinates} />
 
           {locations.map((loc) => {
@@ -191,6 +235,61 @@ export function RoomMap({
               </Marker>
             )
           })}
+
+          {optimization && (
+            <Marker
+              position={[
+                optimization.geometricMedian.latitude,
+                optimization.geometricMedian.longitude,
+              ]}
+              icon={gmIcon}
+            >
+              <Popup>
+                <div className="min-w-[170px] space-y-1 text-xs">
+                  <p className="font-semibold text-zinc-900">
+                    Geometric Median (Recommended)
+                  </p>
+                  <p className="text-[11px] text-zinc-600">
+                    Minimizes total group travel distance.
+                  </p>
+                  <p className="font-mono text-[10px] text-zinc-500">
+                    {optimization.geometricMedian.latitude.toFixed(4)},{' '}
+                    {optimization.geometricMedian.longitude.toFixed(4)}
+                  </p>
+                  {optPointsOverlap && (
+                    <p className="font-mono text-[10px] text-amber-700">
+                      Coincides with Minimax point.
+                    </p>
+                  )}
+                </div>
+              </Popup>
+            </Marker>
+          )}
+
+          {optimization && !optPointsOverlap && (
+            <Marker
+              position={[
+                optimization.minimax.latitude,
+                optimization.minimax.longitude,
+              ]}
+              icon={mmIcon}
+            >
+              <Popup>
+                <div className="min-w-[170px] space-y-1 text-xs">
+                  <p className="font-semibold text-zinc-900">
+                    Minimax Fairness Point
+                  </p>
+                  <p className="text-[11px] text-zinc-600">
+                    Minimizes longest individual distance.
+                  </p>
+                  <p className="font-mono text-[10px] text-zinc-500">
+                    {optimization.minimax.latitude.toFixed(4)},{' '}
+                    {optimization.minimax.longitude.toFixed(4)}
+                  </p>
+                </div>
+              </Popup>
+            </Marker>
+          )}
 
           {draftPin && (
             <Marker

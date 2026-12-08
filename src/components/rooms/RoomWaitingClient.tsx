@@ -12,9 +12,11 @@ import { useRouter } from 'next/navigation'
 import { Check, Copy, LogOut, XCircle } from 'lucide-react'
 import { closeRoomAction, leaveRoomAction } from '@/app/actions/rooms'
 import { createClient } from '@/lib/client'
+import type { RoomOptimizationResult } from '@/lib/locations/optimization/types'
 import type { ParticipantLocationInfo } from '@/lib/locations/service'
 import type { RoomDetails } from '@/lib/rooms/service'
 import { LocationSharePanel } from './LocationSharePanel'
+import { OptimizationPanel } from './OptimizationPanel'
 import type { DraftLocationPin } from './RoomMap'
 
 function MapSkeleton() {
@@ -55,6 +57,13 @@ export function RoomWaitingClient({
   const [syncState, setSyncState] = useState<SyncState>('connecting')
   const [draftPin, setDraftPin] = useState<DraftLocationPin | null>(null)
   const [pickerActive, setPickerActive] = useState(false)
+  const [optimization, setOptimization] =
+    useState<RoomOptimizationResult | null>(null)
+  const [optimizationOutdated, setOptimizationOutdated] = useState(false)
+  const [isOptimizing, setIsOptimizing] = useState(false)
+  const [optimizationError, setOptimizationError] = useState<string | null>(
+    null
+  )
   const [copiedField, setCopiedField] = useState<'pin' | 'link' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -98,6 +107,7 @@ export function RoomWaitingClient({
       }
       if (payload.locations) {
         setLocations(payload.locations)
+        setOptimizationOutdated(true)
       }
     } catch {
       // Transient error; next reconnect or event will reconcile
@@ -223,6 +233,32 @@ export function RoomWaitingClient({
       await refreshRoomState()
       router.refresh()
     })
+  }
+
+  async function handleCalculateOptimization() {
+    setOptimizationError(null)
+    setIsOptimizing(true)
+    try {
+      const res = await fetch(`/api/rooms/${room.id}/optimization`, {
+        cache: 'no-store',
+      })
+      const payload = (await res.json()) as {
+        optimization?: RoomOptimizationResult
+        error?: string
+      }
+      if (!res.ok || !payload.optimization) {
+        setOptimizationError(
+          payload.error ?? 'Could not calculate meeting points.'
+        )
+        return
+      }
+      setOptimization(payload.optimization)
+      setOptimizationOutdated(false)
+    } catch {
+      setOptimizationError('Network error while calculating meeting points.')
+    } finally {
+      setIsOptimizing(false)
+    }
   }
 
   function handlePickCoordinates(lat: number, lng: number) {
@@ -366,7 +402,19 @@ export function RoomWaitingClient({
         currentUserId={currentUserId}
         draftPin={draftPin}
         pickerActive={pickerActive}
+        optimization={optimization}
         onPickCoordinates={handlePickCoordinates}
+      />
+
+      {/* Optimization Engine */}
+      <OptimizationPanel
+        isActive={isActive}
+        sharedLocationCount={locations.length}
+        optimization={optimization}
+        isOutdated={optimizationOutdated}
+        isCalculating={isOptimizing}
+        error={optimizationError}
+        onCalculate={handleCalculateOptimization}
       />
 
       {/* Location Sharing Controls (3 Input Methods + Unified Confirmation) */}
