@@ -32,6 +32,11 @@ export async function GET(
       locations: locations ?? [],
       roomState,
     },
-    { status: 200 }
+    {
+      status: 200,
+      headers: {
+        'Cache-Control': 'no-store',
+      },
+    }
   )
 }

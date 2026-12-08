@@ -19,6 +19,7 @@ import type {
   RoomVenuesResult,
   VenueCategoryGroup,
 } from '@/lib/locations/venues/types'
+import { isClosedRoomForNonHost } from '@/lib/rooms/constants'
 import type { RoomDetails } from '@/lib/rooms/service'
 import type { RoomSharedState } from '@/lib/rooms/state'
 import { LocationSharePanel } from './LocationSharePanel'
@@ -100,7 +101,7 @@ function mapVenueHttpError(
       code: 'provider_unavailable',
       message:
         apiMessage ??
-        'OpenStreetMap Overpass is temporarily unavailable. Try again shortly.',
+        'The venue service is temporarily unavailable. Try again shortly.',
       retryable: true,
     }
   }
@@ -191,6 +192,11 @@ export function RoomWaitingClient({
       }
       if (seq !== syncSeqRef.current) return
       if (payload.room) {
+        if (isClosedRoomForNonHost(payload.room)) {
+          venueAbortRef.current?.abort()
+          router.replace('/dashboard')
+          return
+        }
         setRoom(payload.room)
       }
       if (payload.locations) {
@@ -203,6 +209,28 @@ export function RoomWaitingClient({
       // Transient error; next reconnect or event will reconcile
     }
   }, [applySharedRoomState, initialRoom.id, router])
+
+  useEffect(() => {
+    if (isClosedRoomForNonHost(room)) {
+      venueAbortRef.current?.abort()
+      router.replace('/dashboard')
+      return
+    }
+    if (room.viewerRole === 'host') return
+
+    const msUntilExpiry = new Date(room.expiresAt).getTime() - Date.now()
+    const MAX_TIMEOUT_MS = 2_147_483_647
+    if (msUntilExpiry <= 0 || msUntilExpiry > MAX_TIMEOUT_MS) return
+
+    const timer = window.setTimeout(() => {
+      venueAbortRef.current?.abort()
+      router.replace('/dashboard')
+    }, msUntilExpiry)
+
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [room, router])
 
   useEffect(() => {
     const supabase = createClient()
@@ -252,8 +280,21 @@ export function RoomWaitingClient({
             table: 'rooms',
             filter: `id=eq.${initialRoom.id}`,
           },
-          () => {
-            if (active) void refreshFullRoomState()
+          (payload) => {
+            if (!active) return
+            const nextStatus = (payload.new as { status?: string } | undefined)
+              ?.status
+            if (
+              initialRoom.viewerRole !== 'host' &&
+              (nextStatus === 'expired' || nextStatus === 'completed')
+            ) {
+              active = false
+              venueAbortRef.current?.abort()
+              void supabase.removeChannel(roomChannel)
+              router.replace('/dashboard')
+              return
+            }
+            void refreshFullRoomState()
           }
         )
         .on(

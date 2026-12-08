@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
 import { getSessionUser, isProfileComplete } from '@/lib/auth'
 import { getAuthorizedRoomLocations } from '@/lib/locations/service'
+import { isClosedRoomForNonHost } from '@/lib/rooms/constants'
 import { getAuthorizedRoom } from '@/lib/rooms/service'
 import { getPersistedRoomState } from '@/lib/rooms/state'
 import { RoomWaitingClient } from '@/components/rooms/RoomWaitingClient'
@@ -23,6 +24,10 @@ export default async function RoomPage({ params }: RoomPageProps) {
   ])
   if (!room) {
     notFound()
+  }
+
+  if (isClosedRoomForNonHost(room)) {
+    redirect('/dashboard')
   }
 
   return (
