@@ -7,11 +7,13 @@ import { profiles, rooms } from '@/lib/db/schema'
 import { upsertParticipantLocation } from '@/lib/locations/service'
 import { mapOsmTagsToCategory } from '@/lib/locations/venues/categories'
 import {
+  buildOverpassQuery,
   OverpassVenueProvider,
   parseOverpassElements,
   VenueProviderError,
 } from '@/lib/locations/venues/overpass-provider'
 import {
+  buildVenueCacheKey,
   discoverVenuesForRoom,
   EXPANDED_VENUE_RADIUS_METERS,
   INITIAL_VENUE_RADIUS_METERS,
@@ -167,6 +169,70 @@ describe('Overpass Venue Provider (Mocked)', () => {
       (err: unknown) =>
         err instanceof VenueProviderError && err.statusCode === 502
     )
+  })
+
+  it('builds compact regex Overpass queries and retries transient mirror failures', async () => {
+    const query = buildOverpassQuery({
+      centers: [{ latitude: 19.076, longitude: 72.8777 }],
+      radiusMeters: 1500,
+      categories: ['restaurant', 'cafe', 'bakery', 'mall', 'park', 'plaza'],
+      limit: 24,
+    })
+    const nwLines = query
+      .split('\n')
+      .filter((line) => line.trim().startsWith('nw['))
+    assert.equal(nwLines.length, 4)
+
+    let calls = 0
+    const retryProvider = new OverpassVenueProvider({
+      endpoints: ['https://mirror1.test/api', 'https://mirror2.test/api'],
+      maxRetries: 1,
+      fetcher: async () => {
+        calls += 1
+        if (calls === 1) {
+          return new Response('busy', { status: 503 })
+        }
+        return new Response(
+          JSON.stringify({
+            elements: [
+              {
+                type: 'node',
+                id: 77,
+                lat: 19.076,
+                lon: 72.8777,
+                tags: { name: 'Mirror Cafe', amenity: 'cafe' },
+              },
+            ],
+          }),
+          { status: 200 }
+        )
+      },
+    })
+
+    const res = await retryProvider.searchNearby({
+      centers: [{ latitude: 19.076, longitude: 72.8777 }],
+      radiusMeters: 1500,
+      categories: ['cafe'],
+      limit: 10,
+    })
+    assert.equal(calls, 2)
+    assert.equal(res.length, 1)
+    assert.equal(res[0].name, 'Mirror Cafe')
+
+    // Cache key distinguishes radius and category
+    const k1 = buildVenueCacheKey({
+      providerId: 'openstreetmap_overpass',
+      centers: [{ latitude: 19.076, longitude: 72.8777 }],
+      radiusMeters: 1500,
+      categoryGroup: 'all',
+    })
+    const k2 = buildVenueCacheKey({
+      providerId: 'openstreetmap_overpass',
+      centers: [{ latitude: 19.076, longitude: 72.8777 }],
+      radiusMeters: 3000,
+      categoryGroup: 'food_beverage',
+    })
+    assert.notEqual(k1, k2)
   })
 })
 
