@@ -17,12 +17,19 @@ export async function GET(
   }
 
   try {
-    const rate = await consumeRateLimit({
-      key: `room_venues:user:${user.id}`,
-      limit: 20,
-      windowSeconds: 300,
-    })
-    if (!rate.allowed) {
+    const [userRate, globalRps] = await Promise.all([
+      consumeRateLimit({
+        key: `room_venues:user:${user.id}`,
+        limit: 20,
+        windowSeconds: 300,
+      }),
+      consumeRateLimit({
+        key: 'geoapify:rps',
+        limit: 4,
+        windowSeconds: 1,
+      }),
+    ])
+    if (!userRate.allowed || !globalRps.allowed) {
       return NextResponse.json(
         {
           error: 'Too many venue discovery requests. Please wait a moment.',

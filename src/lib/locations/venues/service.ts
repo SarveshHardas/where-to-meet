@@ -8,11 +8,8 @@ import { calculateRoomOptimization } from '@/lib/locations/optimization/service'
 import type { GeoPoint } from '@/lib/locations/optimization/types'
 import { getRedis } from '@/lib/redis'
 import { VENUE_CATEGORY_GROUPS } from './categories'
-import {
-  OverpassVenueProvider,
-  VenueProviderError,
-  type VenueErrorCode,
-} from './overpass-provider'
+import { GeoapifyVenueProvider } from './geoapify-provider'
+import { VenueProviderError, type VenueErrorCode } from './overpass-provider'
 import type {
   NormalizedVenue,
   RawProviderVenue,
@@ -25,7 +22,7 @@ import type {
 
 export const INITIAL_VENUE_RADIUS_METERS = 1500
 export const EXPANDED_VENUE_RADIUS_METERS = 3000
-export const MAX_VENUE_RESULTS = 24
+export const MAX_VENUE_RESULTS = 20
 const VENUE_FRESH_TTL_MS = 10 * 60 * 1000 // 10 minutes
 const VENUE_STALE_TTL_SEC = 60 * 60 // 1 hour fallback retention
 const DUPLICATE_PROXIMITY_METERS = 60
@@ -145,7 +142,7 @@ export function buildVenueCacheKey(params: {
     .map((c) => `${c.latitude.toFixed(3)},${c.longitude.toFixed(3)}`)
     .sort()
     .join('|')
-  return `venues:v2:${params.providerId}:${centerPart}:r${Math.round(params.radiusMeters)}:${params.categoryGroup}`
+  return `venues:v3:${params.providerId}:${centerPart}:r${Math.round(params.radiusMeters)}:${params.categoryGroup}`
 }
 
 async function searchWithCache(params: {
@@ -296,7 +293,7 @@ export async function discoverVenuesForRoom(
   const centers: VenueSearchCenter[] =
     separation < 250 ? [gmPoint] : [gmPoint, mmPoint]
 
-  const provider = options?.provider ?? new OverpassVenueProvider()
+  const provider = options?.provider ?? new GeoapifyVenueProvider()
   const useCache = options?.useCache ?? true
   const categoryGroup = parsedGroup.data
   const categories = VENUE_CATEGORY_GROUPS[categoryGroup].categories
@@ -357,6 +354,10 @@ export async function discoverVenuesForRoom(
         rawCount: fetchOutcome.raw.length,
         normalizedCount: dedup.normalizedCount,
         deduplicatedCount: dedup.venues.length,
+        creditsEstimated:
+          fetchOutcome.cacheHit
+            ? 0
+            : Math.ceil(fetchOutcome.raw.length / 20),
       })
     )
 
@@ -367,7 +368,10 @@ export async function discoverVenuesForRoom(
         radiusUsedMeters: radiusUsed,
         expandedRadius,
         categoryFilter: categoryGroup,
-        attribution: '© OpenStreetMap contributors',
+        attribution:
+          provider.id === 'geoapify_places'
+            ? 'Powered by Geoapify · © OpenStreetMap contributors'
+            : '© OpenStreetMap contributors',
         cached: fetchOutcome.cacheHit,
         stale: fetchOutcome.stale,
         venues: dedup.venues,
