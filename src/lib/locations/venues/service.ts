@@ -1,5 +1,8 @@
 import crypto from 'node:crypto'
+import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
+import { getDb } from '@/lib/db'
+import { roomStates } from '@/lib/db/schema'
 import {
   greatCircleDistanceMeters,
   isValidGeoPoint,
@@ -7,22 +10,25 @@ import {
 import { calculateRoomOptimization } from '@/lib/locations/optimization/service'
 import type { GeoPoint } from '@/lib/locations/optimization/types'
 import { getRedis } from '@/lib/redis'
+import { ensureRoomStateRow } from '@/lib/rooms/state'
 import { VENUE_CATEGORY_GROUPS } from './categories'
-import { GeoapifyVenueProvider } from './geoapify-provider'
-import { VenueProviderError, type VenueErrorCode } from './overpass-provider'
+import {
+  OverpassVenueProvider,
+  VenueProviderError,
+  type VenueErrorCode,
+} from './overpass-provider'
 import type {
   NormalizedVenue,
   RawProviderVenue,
   RoomVenuesResult,
   VenueCategoryGroup,
   VenueProvider,
-  VenueProviderId,
   VenueSearchCenter,
 } from './types'
 
 export const INITIAL_VENUE_RADIUS_METERS = 1500
 export const EXPANDED_VENUE_RADIUS_METERS = 3000
-export const MAX_VENUE_RESULTS = 20
+export const MAX_VENUE_RESULTS = 30
 const VENUE_FRESH_TTL_MS = 10 * 60 * 1000 // 10 minutes
 const VENUE_STALE_TTL_SEC = 60 * 60 // 1 hour fallback retention
 const DUPLICATE_PROXIMITY_METERS = 60
@@ -50,7 +56,7 @@ export function normalizeAndDeduplicateWithStats(
   rawVenues: RawProviderVenue[],
   gmPoint: GeoPoint,
   mmPoint: GeoPoint,
-  providerId: VenueProviderId = 'geoapify_places',
+  providerId: 'openstreetmap_overpass' = 'openstreetmap_overpass',
   limit: number = MAX_VENUE_RESULTS
 ): { venues: NormalizedVenue[]; normalizedCount: number } {
   const seenIds = new Set<string>()
@@ -120,7 +126,7 @@ export function normalizeAndDeduplicateVenues(
   rawVenues: RawProviderVenue[],
   gmPoint: GeoPoint,
   mmPoint: GeoPoint,
-  providerId: VenueProviderId = 'geoapify_places',
+  providerId: 'openstreetmap_overpass' = 'openstreetmap_overpass',
   limit: number = MAX_VENUE_RESULTS
 ): NormalizedVenue[] {
   return normalizeAndDeduplicateWithStats(
@@ -142,7 +148,7 @@ export function buildVenueCacheKey(params: {
     .map((c) => `${c.latitude.toFixed(3)},${c.longitude.toFixed(3)}`)
     .sort()
     .join('|')
-  return `venues:v3:${params.providerId}:${centerPart}:r${Math.round(params.radiusMeters)}:${params.categoryGroup}`
+  return `venues:v2:${params.providerId}:${centerPart}:r${Math.round(params.radiusMeters)}:${params.categoryGroup}`
 }
 
 async function searchWithCache(params: {
@@ -250,11 +256,11 @@ export async function discoverVenuesForRoom(
 ): Promise<
   | { ok: true; result: RoomVenuesResult }
   | {
-      ok: false
-      error: string
-      errorCode: VenueErrorCode
-      status: 400 | 404 | 429 | 502 | 504
-    }
+    ok: false
+    error: string
+    errorCode: VenueErrorCode
+    status: 400 | 404 | 429 | 502 | 504
+  }
 > {
   const startedAt = Date.now()
   const requestId = options?.requestId ?? crypto.randomUUID()
@@ -293,10 +299,37 @@ export async function discoverVenuesForRoom(
   const centers: VenueSearchCenter[] =
     separation < 250 ? [gmPoint] : [gmPoint, mmPoint]
 
-  const provider = options?.provider ?? new GeoapifyVenueProvider()
+  const provider = options?.provider ?? new OverpassVenueProvider()
   const useCache = options?.useCache ?? true
   const categoryGroup = parsedGroup.data
   const categories = VENUE_CATEGORY_GROUPS[categoryGroup].categories
+
+  const db = getDb()
+  await ensureRoomStateRow(db, opt.roomId)
+  const [stateRow] = await db
+    .select({
+      locationRevision: roomStates.locationRevision,
+      venueCategory: roomStates.venueCategory,
+      venuesRevision: roomStates.venuesRevision,
+      venuesResult: roomStates.venuesResult,
+    })
+    .from(roomStates)
+    .where(eq(roomStates.roomId, opt.roomId))
+    .limit(1)
+
+  const snapshotLocationRevision = stateRow?.locationRevision ?? 0
+
+  if (
+    useCache &&
+    stateRow?.venuesResult &&
+    stateRow.venuesRevision === snapshotLocationRevision &&
+    stateRow.venueCategory === categoryGroup
+  ) {
+    return {
+      ok: true,
+      result: stateRow.venuesResult as RoomVenuesResult,
+    }
+  }
 
   let radiusUsed = INITIAL_VENUE_RADIUS_METERS
   let expandedRadius = false
@@ -354,39 +387,53 @@ export async function discoverVenuesForRoom(
         rawCount: fetchOutcome.raw.length,
         normalizedCount: dedup.normalizedCount,
         deduplicatedCount: dedup.venues.length,
-        creditsEstimated:
-          fetchOutcome.cacheHit
-            ? 0
-            : Math.ceil(fetchOutcome.raw.length / 20),
       })
     )
 
+    const venueResult: RoomVenuesResult = {
+      roomId: opt.roomId,
+      radiusUsedMeters: radiusUsed,
+      expandedRadius,
+      categoryFilter: categoryGroup,
+      attribution:
+        provider.id === 'geoapify_places'
+          ? 'Powered by Geoapify · © OpenStreetMap contributors'
+          : '© OpenStreetMap contributors',
+      cached: fetchOutcome.cacheHit,
+      stale: fetchOutcome.stale,
+      venues: dedup.venues,
+      calculatedAt: new Date().toISOString(),
+    }
+
+    // Persist at the room level only if locations did not change while fetching.
+    await db
+      .update(roomStates)
+      .set({
+        venueCategory: categoryGroup,
+        venuesRevision: snapshotLocationRevision,
+        venuesResult: venueResult,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(roomStates.roomId, opt.roomId),
+          eq(roomStates.locationRevision, snapshotLocationRevision)
+        )
+      )
+
     return {
       ok: true,
-      result: {
-        roomId: opt.roomId,
-        radiusUsedMeters: radiusUsed,
-        expandedRadius,
-        categoryFilter: categoryGroup,
-        attribution:
-          provider.id === 'geoapify_places'
-            ? 'Powered by Geoapify · © OpenStreetMap contributors'
-            : '© OpenStreetMap contributors',
-        cached: fetchOutcome.cacheHit,
-        stale: fetchOutcome.stale,
-        venues: dedup.venues,
-        calculatedAt: new Date().toISOString(),
-      },
+      result: venueResult,
     }
   } catch (error) {
     const providerErr =
       error instanceof VenueProviderError
         ? error
         : new VenueProviderError(
-            'Unable to discover nearby venues right now.',
-            502,
-            'unexpected_error'
-          )
+          'Unable to discover nearby venues right now.',
+          502,
+          'unexpected_error'
+        )
 
     console.error(
       JSON.stringify({

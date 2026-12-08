@@ -405,10 +405,9 @@ export class GeoapifyVenueProvider implements VenueProvider {
     onAttemptMeta?: (meta: { httpStatus: number | null; retries: number }) => void
   }): Promise<RawProviderVenue[]> {
     const apiKey = this.resolveApiKey()
-    const perCenterLimit = Math.min(
-      DEFAULT_LIMIT_PER_CENTER,
-      Math.max(1, Math.ceil(params.limit / Math.max(1, params.centers.length)))
-    )
+    // Request a full page (20) per center so neither center is truncated when 2 centers are queried;
+    // Geoapify charges 1 credit per 20 results regardless of smaller limits.
+    const perCenterLimit = DEFAULT_LIMIT_PER_CENTER
 
     const allVenues: RawProviderVenue[] = []
     let lastHttpStatus: number | null = null
