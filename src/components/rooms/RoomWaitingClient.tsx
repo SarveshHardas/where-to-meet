@@ -351,7 +351,13 @@ export function RoomWaitingClient({
         void supabase.removeChannel(channel)
       }
     }
-  }, [currentUserId, initialRoom.id, refreshFullRoomState])
+  }, [
+    currentUserId,
+    initialRoom.id,
+    initialRoom.viewerRole,
+    refreshFullRoomState,
+    router,
+  ])
 
   const invitePath = `/rooms/invite?token=${encodeURIComponent(room.inviteToken)}`
   const isHost = room.viewerRole === 'host'
