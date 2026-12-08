@@ -207,90 +207,108 @@ export function RoomWaitingClient({
   useEffect(() => {
     const supabase = createClient()
     let active = true
+    let channel: ReturnType<typeof supabase.channel> | null = null
 
-    const channel = supabase.channel(`room:${initialRoom.id}`, {
-      config: {
-        presence: {
-          key: currentUserId,
-        },
-      },
-    })
+    async function connectRealtime() {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      if (!active) return
 
-    channel
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'room_members',
-          filter: `room_id=eq.${initialRoom.id}`,
+      if (session?.access_token) {
+        await supabase.realtime.setAuth(session.access_token)
+      }
+      if (!active) return
+
+      const roomChannel = supabase.channel(`room:${initialRoom.id}`, {
+        config: {
+          presence: {
+            key: currentUserId,
+          },
         },
-        () => {
-          if (active) {
-            void refreshFullRoomState()
+      })
+      channel = roomChannel
+
+      roomChannel
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'room_members',
+            filter: `room_id=eq.${initialRoom.id}`,
+          },
+          () => {
+            if (active) {
+              void refreshFullRoomState()
+            }
           }
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'rooms',
-          filter: `id=eq.${initialRoom.id}`,
-        },
-        () => {
-          if (active) void refreshFullRoomState()
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'participant_locations',
-          filter: `room_id=eq.${initialRoom.id}`,
-        },
-        () => {
-          if (active) void refreshFullRoomState()
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'room_states',
-          filter: `room_id=eq.${initialRoom.id}`,
-        },
-        () => {
-          if (active) void refreshFullRoomState()
-        }
-      )
-      .on('presence', { event: 'sync' }, () => {
-        if (!active) return
-        const state = channel.presenceState()
-        setOnlineUserIds(Object.keys(state))
-      })
-      .subscribe(async (status) => {
-        if (!active) return
-        if (status === 'SUBSCRIBED') {
-          setSyncState('live')
-          await channel.track({ userId: currentUserId })
-          await refreshFullRoomState()
-        } else if (
-          status === 'CHANNEL_ERROR' ||
-          status === 'TIMED_OUT' ||
-          status === 'CLOSED'
-        ) {
-          setSyncState('reconnecting')
-        }
-      })
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'rooms',
+            filter: `id=eq.${initialRoom.id}`,
+          },
+          () => {
+            if (active) void refreshFullRoomState()
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'participant_locations',
+            filter: `room_id=eq.${initialRoom.id}`,
+          },
+          () => {
+            if (active) void refreshFullRoomState()
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'room_states',
+            filter: `room_id=eq.${initialRoom.id}`,
+          },
+          () => {
+            if (active) void refreshFullRoomState()
+          }
+        )
+        .on('presence', { event: 'sync' }, () => {
+          if (!active) return
+          const state = roomChannel.presenceState()
+          setOnlineUserIds(Object.keys(state))
+        })
+        .subscribe(async (status) => {
+          if (!active) return
+          if (status === 'SUBSCRIBED') {
+            setSyncState('live')
+            await roomChannel.track({ userId: currentUserId })
+            await refreshFullRoomState()
+          } else if (
+            status === 'CHANNEL_ERROR' ||
+            status === 'TIMED_OUT' ||
+            status === 'CLOSED'
+          ) {
+            setSyncState('reconnecting')
+          }
+        })
+    }
+
+    void connectRealtime()
 
     return () => {
       active = false
       venueAbortRef.current?.abort()
-      void supabase.removeChannel(channel)
+      if (channel) {
+        void supabase.removeChannel(channel)
+      }
     }
   }, [currentUserId, initialRoom.id, refreshFullRoomState])
 

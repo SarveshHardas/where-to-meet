@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import { after, describe, it } from 'node:test'
-import { inArray } from 'drizzle-orm'
+import { inArray, sql } from 'drizzle-orm'
 import { getDb } from '@/lib/db'
 import { profiles, rooms } from '@/lib/db/schema'
 import { calculateRoomOptimization } from '@/lib/locations/optimization/service'
@@ -292,5 +292,21 @@ describe('Stage 8.3 — Room-Wide State Sync, Auto-Recalculation & Shared Venues
     )
     assert.equal(afterLocChange.optimizationStatus, 'ready')
     assert.equal(afterLocChange.optimizationRevision, 3)
+  })
+
+  it('grants SELECT to authenticated on Realtime-published room tables so postgres_changes RLS evaluation succeeds', async () => {
+    const res = await db.execute(sql`
+      SELECT
+        has_table_privilege('authenticated', 'public.rooms', 'SELECT') AS rooms_select,
+        has_table_privilege('authenticated', 'public.room_members', 'SELECT') AS members_select,
+        has_table_privilege('authenticated', 'public.participant_locations', 'SELECT') AS locations_select,
+        has_table_privilege('authenticated', 'public.room_states', 'SELECT') AS states_select
+    `)
+    const row = res.rows[0] as Record<string, boolean> | undefined
+    assert.ok(row)
+    assert.equal(row.rooms_select, true)
+    assert.equal(row.members_select, true)
+    assert.equal(row.locations_select, true)
+    assert.equal(row.states_select, true)
   })
 })
