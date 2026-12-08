@@ -10,6 +10,20 @@ import type {
   VenueCategoryGroup,
 } from '@/lib/locations/venues/types'
 
+export type VenueUiErrorCode =
+  | 'provider_timeout'
+  | 'provider_unavailable'
+  | 'rate_limited'
+  | 'invalid_request'
+  | 'unauthorized'
+  | 'unexpected_error'
+
+export interface VenueUiError {
+  code: VenueUiErrorCode
+  message: string
+  retryable: boolean
+}
+
 interface VenueDiscoveryPanelProps {
   isActive: boolean
   hasOptimization: boolean
@@ -17,7 +31,7 @@ interface VenueDiscoveryPanelProps {
   venuesResult: RoomVenuesResult | null
   isOutdated: boolean
   isLoading: boolean
-  error: string | null
+  error: VenueUiError | null
   onSelectCategory: (group: VenueCategoryGroup) => void
   onDiscover: (group?: VenueCategoryGroup) => void
 }
@@ -30,6 +44,15 @@ function formatDistance(meters: number): string {
 const CATEGORY_GROUP_KEYS = Object.keys(
   VENUE_CATEGORY_GROUPS
 ) as VenueCategoryGroup[]
+
+const ERROR_TITLES: Record<VenueUiErrorCode, string> = {
+  provider_timeout: 'Venue search timed out',
+  provider_unavailable: 'Venue service temporarily unavailable',
+  rate_limited: 'Too many requests',
+  invalid_request: 'Cannot search venues yet',
+  unauthorized: 'Session required',
+  unexpected_error: 'Unexpected error',
+}
 
 export function VenueDiscoveryPanel({
   isActive,
@@ -45,7 +68,10 @@ export function VenueDiscoveryPanel({
   if (!isActive) return null
 
   return (
-    <div className="space-y-5 rounded-lg border border-border bg-background p-6 sm:p-8">
+    <section
+      aria-label="Discover Meeting Places"
+      className="space-y-5 rounded-lg border border-border bg-background p-5 sm:p-6"
+    >
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
         <div>
           <p className="font-mono text-xs uppercase tracking-[0.18em] text-accent">
@@ -98,7 +124,7 @@ export function VenueDiscoveryPanel({
               className={
                 active
                   ? 'rounded-md border border-accent bg-accent/10 px-3 py-1.5 font-mono text-xs font-medium text-accent'
-                  : 'rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground'
+                  : 'rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground disabled:opacity-50'
               }
             >
               {VENUE_CATEGORY_GROUPS[groupKey].label}
@@ -109,25 +135,26 @@ export function VenueDiscoveryPanel({
 
       {!hasOptimization && (
         <p className="rounded-md border border-border bg-surface px-4 py-3 text-xs text-muted-foreground">
-          Calculate the Geometric Median and Minimax meeting points above
-          before discovering nearby venues.
+          Calculate the Geometric Median and Minimax meeting points in the side
+          panel before discovering nearby venues.
         </p>
       )}
 
-      {isOutdated && venuesResult && (
+      {(isOutdated || venuesResult?.stale) && venuesResult && (
         <div
           role="status"
           className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-accent/50 bg-accent/10 px-4 py-3 text-xs text-foreground"
         >
           <span>
-            Room locations or optimization points changed. Refresh venues after
-            recalculating.
+            {venuesResult.stale
+              ? 'Showing previously cached venues because the provider could not be reached. Data may be outdated.'
+              : 'Room locations or optimization points changed. Refresh venues after recalculating.'}
           </span>
           <button
             type="button"
             onClick={() => onDiscover(selectedCategory)}
             disabled={!hasOptimization || isLoading}
-            className="font-mono font-semibold text-accent underline underline-offset-4"
+            className="font-mono font-semibold text-accent underline underline-offset-4 disabled:opacity-50"
           >
             Refresh now
           </button>
@@ -135,24 +162,41 @@ export function VenueDiscoveryPanel({
       )}
 
       {error && (
-        <p
+        <div
           role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-xs text-destructive"
         >
-          {error}
-        </p>
+          <div>
+            <p className="font-semibold">{ERROR_TITLES[error.code]}</p>
+            <p className="mt-0.5">{error.message}</p>
+            {venuesResult && (
+              <p className="mt-1 text-foreground">
+                Previously loaded venues remain visible below.
+              </p>
+            )}
+          </div>
+          {error.retryable && hasOptimization && (
+            <button
+              type="button"
+              onClick={() => onDiscover(selectedCategory)}
+              disabled={isLoading}
+              className="shrink-0 rounded-md border border-destructive/40 bg-background px-3 py-1.5 font-mono text-xs font-medium text-destructive transition-colors hover:bg-destructive hover:text-white disabled:opacity-50"
+            >
+              Retry
+            </button>
+          )}
+        </div>
       )}
 
-      {isLoading && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="h-32 animate-pulse rounded-md border border-border bg-surface" />
+      {isLoading && !venuesResult && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="h-32 animate-pulse rounded-md border border-border bg-surface" />
           <div className="h-32 animate-pulse rounded-md border border-border bg-surface" />
           <div className="h-32 animate-pulse rounded-md border border-border bg-surface" />
         </div>
       )}
 
-      {!isLoading && venuesResult && venuesResult.venues.length === 0 && (
+      {!isLoading && !error && venuesResult && venuesResult.venues.length === 0 && (
         <div className="rounded-md border border-border bg-surface p-4 text-xs text-muted-foreground">
           No venues found for{' '}
           <span className="font-medium text-foreground">
@@ -163,7 +207,7 @@ export function VenueDiscoveryPanel({
         </div>
       )}
 
-      {!isLoading && venuesResult && venuesResult.venues.length > 0 && (
+      {venuesResult && venuesResult.venues.length > 0 && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-muted-foreground">
             <span>
@@ -171,11 +215,12 @@ export function VenueDiscoveryPanel({
               {venuesResult.venues.length === 1 ? '' : 's'} within{' '}
               {(venuesResult.radiusUsedMeters / 1000).toFixed(1)} km
               {venuesResult.expandedRadius ? ' (expanded radius)' : ''}
+              {venuesResult.cached ? ' · Cached' : ''}
             </span>
             <span>{venuesResult.attribution}</span>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {venuesResult.venues.map((venue) => (
               <article
                 key={venue.providerPlaceId}
@@ -191,15 +236,15 @@ export function VenueDiscoveryPanel({
                     </span>
                   </div>
 
-                  <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted-foreground">
-                    <MapPin
-                      className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {venue.address ?? 'Street address not listed in OpenStreetMap'}
-                    </span>
-                  </p>
+                  {venue.address && (
+                    <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted-foreground">
+                      <MapPin
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>{venue.address}</span>
+                    </p>
+                  )}
 
                   {venue.openingHours && (
                     <p className="mt-1 flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
@@ -236,6 +281,6 @@ export function VenueDiscoveryPanel({
           </div>
         </div>
       )}
-    </div>
+    </section>
   )
 }
