@@ -4,6 +4,8 @@ import {
   customType,
   doublePrecision,
   index,
+  integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -139,6 +141,22 @@ export const participantLocations = pgTable(
     ),
   ]
 )
+
+export const roomStates = pgTable('room_states', {
+  roomId: uuid('room_id')
+    .primaryKey()
+    .references(() => rooms.id, { onDelete: 'cascade' }),
+  locationRevision: integer('location_revision').notNull().default(0),
+  optimizationStatus: text('optimization_status').notNull().default('idle'),
+  optimizationRevision: integer('optimization_revision').notNull().default(0),
+  optimization: jsonb('optimization'),
+  venueCategory: text('venue_category').notNull().default('all'),
+  venuesRevision: integer('venues_revision').notNull().default(0),
+  venuesResult: jsonb('venues_result'),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+})
 
 export type Profile = typeof profiles.$inferSelect
 export type NewProfile = typeof profiles.$inferInsert
