@@ -217,7 +217,26 @@ export function VenueDiscoveryPanel({
               {venuesResult.expandedRadius ? ' (expanded radius)' : ''}
               {venuesResult.cached ? ' · Cached' : ''}
             </span>
-            <span>{venuesResult.attribution}</span>
+            <span>
+              Powered by{' '}
+              <a
+                href="https://www.geoapify.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2 hover:text-foreground"
+              >
+                Geoapify
+              </a>{' '}
+              · &copy;{' '}
+              <a
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2 hover:text-foreground"
+              >
+                OpenStreetMap contributors
+              </a>
+            </span>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
