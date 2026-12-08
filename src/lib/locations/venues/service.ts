@@ -1,10 +1,18 @@
+import crypto from 'node:crypto'
 import { z } from 'zod'
-import { greatCircleDistanceMeters, isValidGeoPoint } from '@/lib/locations/optimization/geo'
+import {
+  greatCircleDistanceMeters,
+  isValidGeoPoint,
+} from '@/lib/locations/optimization/geo'
 import { calculateRoomOptimization } from '@/lib/locations/optimization/service'
 import type { GeoPoint } from '@/lib/locations/optimization/types'
 import { getRedis } from '@/lib/redis'
 import { VENUE_CATEGORY_GROUPS } from './categories'
-import { OverpassVenueProvider, VenueProviderError } from './overpass-provider'
+import {
+  OverpassVenueProvider,
+  VenueProviderError,
+  type VenueErrorCode,
+} from './overpass-provider'
 import type {
   NormalizedVenue,
   RawProviderVenue,
@@ -17,7 +25,8 @@ import type {
 export const INITIAL_VENUE_RADIUS_METERS = 1500
 export const EXPANDED_VENUE_RADIUS_METERS = 3000
 export const MAX_VENUE_RESULTS = 24
-const VENUE_CACHE_TTL_SEC = 600 // 10 minutes
+const VENUE_FRESH_TTL_MS = 10 * 60 * 1000 // 10 minutes
+const VENUE_STALE_TTL_SEC = 60 * 60 // 1 hour fallback retention
 const DUPLICATE_PROXIMITY_METERS = 60
 
 export const venueCategoryGroupSchema = z
@@ -30,19 +39,25 @@ export const venueCategoryGroupSchema = z
   ])
   .default('all')
 
+interface CachedVenueEntry {
+  venues: RawProviderVenue[]
+  cachedAt: number
+}
+
 function normalizeNameForDedup(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, ' ')
 }
 
-export function normalizeAndDeduplicateVenues(
+export function normalizeAndDeduplicateWithStats(
   rawVenues: RawProviderVenue[],
   gmPoint: GeoPoint,
   mmPoint: GeoPoint,
   providerId: 'openstreetmap_overpass' = 'openstreetmap_overpass',
   limit: number = MAX_VENUE_RESULTS
-): NormalizedVenue[] {
+): { venues: NormalizedVenue[]; normalizedCount: number } {
   const seenIds = new Set<string>()
   const accepted: NormalizedVenue[] = []
+  let normalizedCount = 0
 
   for (const raw of rawVenues) {
     const name = raw.name?.trim()
@@ -50,13 +65,13 @@ export function normalizeAndDeduplicateVenues(
     if (!isValidGeoPoint({ latitude: raw.latitude, longitude: raw.longitude })) {
       continue
     }
+    normalizedCount += 1
 
     if (raw.providerPlaceId) {
       if (seenIds.has(raw.providerPlaceId)) continue
       seenIds.add(raw.providerPlaceId)
     }
 
-    // Conservative secondary dedup for same OSM feature mapped as node + way
     const normName = normalizeNameForDedup(name)
     const isNearDuplicate = accepted.some((existing) => {
       if (existing.category !== raw.category) return false
@@ -97,10 +112,29 @@ export function normalizeAndDeduplicateVenues(
   accepted.sort(
     (a, b) => a.distanceFromGeometricMedian - b.distanceFromGeometricMedian
   )
-  return accepted.slice(0, limit)
+  return {
+    venues: accepted.slice(0, limit),
+    normalizedCount,
+  }
 }
 
-function buildVenueCacheKey(params: {
+export function normalizeAndDeduplicateVenues(
+  rawVenues: RawProviderVenue[],
+  gmPoint: GeoPoint,
+  mmPoint: GeoPoint,
+  providerId: 'openstreetmap_overpass' = 'openstreetmap_overpass',
+  limit: number = MAX_VENUE_RESULTS
+): NormalizedVenue[] {
+  return normalizeAndDeduplicateWithStats(
+    rawVenues,
+    gmPoint,
+    mmPoint,
+    providerId,
+    limit
+  ).venues
+}
+
+export function buildVenueCacheKey(params: {
   providerId: string
   centers: VenueSearchCenter[]
   radiusMeters: number
@@ -110,16 +144,23 @@ function buildVenueCacheKey(params: {
     .map((c) => `${c.latitude.toFixed(3)},${c.longitude.toFixed(3)}`)
     .sort()
     .join('|')
-  return `venues:${params.providerId}:${centerPart}:r${params.radiusMeters}:${params.categoryGroup}`
+  return `venues:v2:${params.providerId}:${centerPart}:r${Math.round(params.radiusMeters)}:${params.categoryGroup}`
 }
 
-async function searchWithOptionalCache(params: {
+async function searchWithCache(params: {
   provider: VenueProvider
   centers: VenueSearchCenter[]
   radiusMeters: number
   categoryGroup: VenueCategoryGroup
   useCache: boolean
-}): Promise<RawProviderVenue[]> {
+  signal?: AbortSignal
+}): Promise<{
+  raw: RawProviderVenue[]
+  cacheHit: boolean
+  stale: boolean
+  httpStatus: number | null
+  retries: number
+}> {
   const categories = VENUE_CATEGORY_GROUPS[params.categoryGroup].categories
   const cacheKey = buildVenueCacheKey({
     providerId: params.provider.id,
@@ -128,47 +169,106 @@ async function searchWithOptionalCache(params: {
     categoryGroup: params.categoryGroup,
   })
 
+  let staleFallback: CachedVenueEntry | null = null
+
   if (params.useCache) {
     try {
-      const cached = await getRedis().get<RawProviderVenue[]>(cacheKey)
-      if (Array.isArray(cached)) {
-        return cached
+      const cached = await getRedis().get<CachedVenueEntry>(cacheKey)
+      if (cached && Array.isArray(cached.venues) && typeof cached.cachedAt === 'number') {
+        const ageMs = Date.now() - cached.cachedAt
+        if (ageMs <= VENUE_FRESH_TTL_MS) {
+          return {
+            raw: cached.venues,
+            cacheHit: true,
+            stale: false,
+            httpStatus: null,
+            retries: 0,
+          }
+        }
+        staleFallback = cached
       }
     } catch {
-      // Cache miss / Redis unavailable -> fall through to provider
+      // Redis unavailable -> fall through to live provider
     }
   }
 
-  const raw = await params.provider.searchNearby({
-    centers: params.centers,
-    radiusMeters: params.radiusMeters,
-    categories,
-    limit: MAX_VENUE_RESULTS * 2,
-  })
+  let httpStatus: number | null = null
+  let retries = 0
 
-  if (params.useCache && raw.length > 0) {
-    try {
-      await getRedis().set(cacheKey, raw, { ex: VENUE_CACHE_TTL_SEC })
-    } catch {
-      // Non-fatal cache write failure
+  try {
+    const raw = await params.provider.searchNearby({
+      centers: params.centers,
+      radiusMeters: params.radiusMeters,
+      categories,
+      limit: MAX_VENUE_RESULTS * 2,
+      signal: params.signal,
+      onAttemptMeta: (meta) => {
+        httpStatus = meta.httpStatus
+        retries = meta.retries
+      },
+    })
+
+    if (params.useCache && raw.length > 0) {
+      try {
+        const entry: CachedVenueEntry = { venues: raw, cachedAt: Date.now() }
+        await getRedis().set(cacheKey, entry, { ex: VENUE_STALE_TTL_SEC })
+      } catch {
+        // Non-fatal cache write failure
+      }
     }
-  }
 
-  return raw
+    return {
+      raw,
+      cacheHit: false,
+      stale: false,
+      httpStatus,
+      retries,
+    }
+  } catch (error) {
+    // Preserve stale cached venues on transient provider failure
+    if (staleFallback && staleFallback.venues.length > 0) {
+      return {
+        raw: staleFallback.venues,
+        cacheHit: true,
+        stale: true,
+        httpStatus,
+        retries,
+      }
+    }
+    throw error
+  }
 }
 
 export async function discoverVenuesForRoom(
   rawRoomId: string,
   userId: string,
   rawCategoryGroup: unknown = 'all',
-  options?: { provider?: VenueProvider; useCache?: boolean }
+  options?: {
+    provider?: VenueProvider
+    useCache?: boolean
+    signal?: AbortSignal
+    requestId?: string
+  }
 ): Promise<
   | { ok: true; result: RoomVenuesResult }
-  | { ok: false; error: string; status: 400 | 404 | 429 | 502 | 504 }
+  | {
+      ok: false
+      error: string
+      errorCode: VenueErrorCode
+      status: 400 | 404 | 429 | 502 | 504
+    }
 > {
+  const startedAt = Date.now()
+  const requestId = options?.requestId ?? crypto.randomUUID()
+
   const parsedGroup = venueCategoryGroupSchema.safeParse(rawCategoryGroup)
   if (!parsedGroup.success) {
-    return { ok: false, error: 'Invalid venue category filter.', status: 400 }
+    return {
+      ok: false,
+      error: 'Invalid venue category filter.',
+      errorCode: 'invalid_request',
+      status: 400,
+    }
   }
 
   const optOutcome = await calculateRoomOptimization(rawRoomId, userId)
@@ -176,6 +276,7 @@ export async function discoverVenuesForRoom(
     return {
       ok: false,
       error: optOutcome.error,
+      errorCode: 'invalid_request',
       status: optOutcome.status,
     }
   }
@@ -197,43 +298,66 @@ export async function discoverVenuesForRoom(
   const provider = options?.provider ?? new OverpassVenueProvider()
   const useCache = options?.useCache ?? true
   const categoryGroup = parsedGroup.data
+  const categories = VENUE_CATEGORY_GROUPS[categoryGroup].categories
+
+  let radiusUsed = INITIAL_VENUE_RADIUS_METERS
+  let expandedRadius = false
 
   try {
-    let radiusUsed = INITIAL_VENUE_RADIUS_METERS
-    let expandedRadius = false
-
-    let raw = await searchWithOptionalCache({
+    let fetchOutcome = await searchWithCache({
       provider,
       centers,
       radiusMeters: radiusUsed,
       categoryGroup,
       useCache,
+      signal: options?.signal,
     })
 
-    let venues = normalizeAndDeduplicateVenues(
-      raw,
+    let dedup = normalizeAndDeduplicateWithStats(
+      fetchOutcome.raw,
       gmPoint,
       mmPoint,
       provider.id
     )
 
-    if (venues.length === 0) {
+    if (dedup.venues.length === 0) {
       radiusUsed = EXPANDED_VENUE_RADIUS_METERS
       expandedRadius = true
-      raw = await searchWithOptionalCache({
+      fetchOutcome = await searchWithCache({
         provider,
         centers,
         radiusMeters: radiusUsed,
         categoryGroup,
         useCache,
+        signal: options?.signal,
       })
-      venues = normalizeAndDeduplicateVenues(
-        raw,
+      dedup = normalizeAndDeduplicateWithStats(
+        fetchOutcome.raw,
         gmPoint,
         mmPoint,
         provider.id
       )
     }
+
+    console.info(
+      JSON.stringify({
+        event: 'venue_discovery',
+        requestId,
+        provider: provider.id,
+        centerCount: centers.length,
+        radiusMeters: radiusUsed,
+        categories,
+        cacheHit: fetchOutcome.cacheHit,
+        stale: fetchOutcome.stale,
+        httpStatus: fetchOutcome.httpStatus,
+        durationMs: Date.now() - startedAt,
+        retries: fetchOutcome.retries,
+        errorCategory: null,
+        rawCount: fetchOutcome.raw.length,
+        normalizedCount: dedup.normalizedCount,
+        deduplicatedCount: dedup.venues.length,
+      })
+    )
 
     return {
       ok: true,
@@ -243,22 +367,42 @@ export async function discoverVenuesForRoom(
         expandedRadius,
         categoryFilter: categoryGroup,
         attribution: '© OpenStreetMap contributors',
-        venues,
+        cached: fetchOutcome.cacheHit,
+        stale: fetchOutcome.stale,
+        venues: dedup.venues,
         calculatedAt: new Date().toISOString(),
       },
     }
   } catch (error) {
-    if (error instanceof VenueProviderError) {
-      return {
-        ok: false,
-        error: error.message,
-        status: error.statusCode,
-      }
-    }
+    const providerErr =
+      error instanceof VenueProviderError
+        ? error
+        : new VenueProviderError(
+            'Unable to discover nearby venues right now.',
+            502,
+            'unexpected_error'
+          )
+
+    console.error(
+      JSON.stringify({
+        event: 'venue_discovery_error',
+        requestId,
+        provider: provider.id,
+        centerCount: centers.length,
+        radiusMeters: radiusUsed,
+        categories,
+        cacheHit: false,
+        httpStatus: providerErr.statusCode,
+        durationMs: Date.now() - startedAt,
+        errorCategory: providerErr.errorCode,
+      })
+    )
+
     return {
       ok: false,
-      error: 'Unable to discover nearby venues right now.',
-      status: 502,
+      error: providerErr.message,
+      errorCode: providerErr.errorCode,
+      status: providerErr.statusCode,
     }
   }
 }

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { getSessionUser } from '@/lib/auth'
 import { consumeRateLimit } from '@/lib/rate-limit'
@@ -9,7 +10,10 @@ export async function GET(
 ) {
   const user = await getSessionUser()
   if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    return NextResponse.json(
+      { error: 'Please sign in to discover venues.', errorCode: 'unauthorized' },
+      { status: 401 }
+    )
   }
 
   try {
@@ -20,13 +24,19 @@ export async function GET(
     })
     if (!rate.allowed) {
       return NextResponse.json(
-        { error: 'Too many venue discovery requests. Please wait a moment.' },
+        {
+          error: 'Too many venue discovery requests. Please wait a moment.',
+          errorCode: 'rate_limited',
+        },
         { status: 429 }
       )
     }
   } catch {
     return NextResponse.json(
-      { error: 'Rate limiting is temporarily unavailable.' },
+      {
+        error: 'Rate limiting is temporarily unavailable.',
+        errorCode: 'provider_unavailable',
+      },
       { status: 503 }
     )
   }
@@ -35,10 +45,14 @@ export async function GET(
   const category = searchParams.get('category') ?? 'all'
   const { roomId } = await context.params
 
-  const outcome = await discoverVenuesForRoom(roomId, user.id, category)
+  const outcome = await discoverVenuesForRoom(roomId, user.id, category, {
+    signal: request.signal,
+    requestId: crypto.randomUUID(),
+  })
+
   if (!outcome.ok) {
     return NextResponse.json(
-      { error: outcome.error },
+      { error: outcome.error, errorCode: outcome.errorCode },
       { status: outcome.status }
     )
   }

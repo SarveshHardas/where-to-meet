@@ -68,6 +68,8 @@ export interface VenueProvider {
     radiusMeters: number
     categories: VenueCategory[]
     limit: number
+    signal?: AbortSignal
+    onAttemptMeta?: (meta: { httpStatus: number | null; retries: number }) => void
   }): Promise<RawProviderVenue[]>
 }
 
@@ -77,6 +79,8 @@ export interface RoomVenuesResult {
   expandedRadius: boolean
   categoryFilter: VenueCategoryGroup
   attribution: string
+  cached: boolean
+  stale?: boolean
   venues: NormalizedVenue[]
   calculatedAt: string
 }
