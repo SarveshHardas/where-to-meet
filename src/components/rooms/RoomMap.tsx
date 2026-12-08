@@ -1,13 +1,15 @@
 'use client'
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import {
   MapContainer,
   Marker,
+  Polyline,
   Popup,
   TileLayer,
+  Tooltip,
   useMap,
   useMapEvents,
 } from 'react-leaflet'
@@ -15,6 +17,11 @@ import type { LocationSource } from '@/lib/db/schema'
 import type { RoomOptimizationResult } from '@/lib/locations/optimization/types'
 import type { ParticipantLocationInfo } from '@/lib/locations/service'
 import { VENUE_CATEGORY_LABELS } from '@/lib/locations/venues/categories'
+import {
+  buildParticipantConnections,
+  DEFAULT_MAP_LAYERS,
+  type MapLayerVisibility,
+} from '@/lib/locations/venues/map-lines'
 import type { NormalizedVenue } from '@/lib/locations/venues/types'
 
 export interface DraftLocationPin {
@@ -32,6 +39,7 @@ interface RoomMapProps {
   pickerActive: boolean
   optimization?: RoomOptimizationResult | null
   venues?: NormalizedVenue[]
+  heightClassName?: string
   onPickCoordinates?: (lat: number, lng: number) => void
 }
 
@@ -39,6 +47,11 @@ const SOURCE_LABELS: Record<LocationSource, string> = {
   current_location: 'Current location',
   map_selection: 'Map-selected',
   address_search: 'Address-selected',
+}
+
+function formatShortDist(meters: number | null): string {
+  if (meters === null) return ''
+  return meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(2)} km`
 }
 
 function getInitials(fullName: string | null, username: string | null): string {
@@ -101,12 +114,32 @@ function MapViewportController({
   venues?: NormalizedVenue[]
 }) {
   const map = useMap()
+  const lastViewportKeyRef = useRef<string>('')
+
+  const viewportKey = useMemo(() => {
+    if (draftPin) {
+      return `draft:${draftPin.latitude.toFixed(5)},${draftPin.longitude.toFixed(5)}`
+    }
+    const locKey = locations
+      .map((l) => `${l.userId}:${l.latitude.toFixed(4)},${l.longitude.toFixed(4)}`)
+      .join('|')
+    const optKey = optimization
+      ? `${optimization.geometricMedian.latitude.toFixed(4)},${optimization.minimax.latitude.toFixed(4)}`
+      : ''
+    const venKey = venues?.map((v) => v.providerPlaceId).join(',') ?? ''
+    return `${locKey}__${optKey}__${venKey}`
+  }, [draftPin, locations, optimization, venues])
 
   useEffect(() => {
+    if (viewportKey === lastViewportKeyRef.current) return
+    lastViewportKeyRef.current = viewportKey
+
     if (draftPin) {
-      map.setView([draftPin.latitude, draftPin.longitude], Math.max(map.getZoom(), 13), {
-        animate: true,
-      })
+      map.setView(
+        [draftPin.latitude, draftPin.longitude],
+        Math.max(map.getZoom(), 13),
+        { animate: true }
+      )
       return
     }
 
@@ -142,7 +175,7 @@ function MapViewportController({
 
     const bounds = L.latLngBounds(points)
     map.fitBounds(bounds, { padding: [48, 48], maxZoom: 14, animate: true })
-  }, [draftPin, locations, map, optimization, venues])
+  }, [draftPin, locations, map, optimization, venues, viewportKey])
 
   return null
 }
@@ -163,6 +196,15 @@ function MapClickPicker({
   return null
 }
 
+const LAYER_CONTROLS: { key: keyof MapLayerVisibility; label: string }[] = [
+  { key: 'participants', label: 'Participants' },
+  { key: 'gmMarker', label: 'GM' },
+  { key: 'mmMarker', label: 'MM' },
+  { key: 'gmLines', label: 'GM Lines' },
+  { key: 'mmLines', label: 'MM Lines' },
+  { key: 'venues', label: 'Venues' },
+]
+
 export function RoomMap({
   locations,
   currentUserId,
@@ -170,12 +212,20 @@ export function RoomMap({
   pickerActive,
   optimization = null,
   venues = [],
+  heightClassName = 'h-[360px] sm:h-[440px] lg:h-[520px]',
   onPickCoordinates,
 }: RoomMapProps) {
+  const [layers, setLayers] = useState<MapLayerVisibility>(DEFAULT_MAP_LAYERS)
+
   const draftIcon = useMemo(() => createPinIcon('PIN', 'draft'), [])
   const gmIcon = useMemo(() => createOptimizationIcon('GM'), [])
   const mmIcon = useMemo(() => createOptimizationIcon('MM'), [])
   const venueIcon = useMemo(() => createVenueIcon(), [])
+
+  const connections = useMemo(
+    () => buildParticipantConnections(locations, optimization),
+    [locations, optimization]
+  )
 
   const optPointsOverlap = Boolean(
     optimization &&
@@ -188,23 +238,55 @@ export function RoomMap({
       ) < 0.0005
   )
 
+  function toggleLayer(key: keyof MapLayerVisibility) {
+    setLayers((prev) => ({ ...prev, [key]: !prev[key] }))
+  }
+
   return (
     <div className="relative overflow-hidden rounded-lg border border-border bg-surface">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-4 py-2.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-        <span>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-4 py-2.5">
+        <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
           {pickerActive
             ? 'Map Picker Active · Click anywhere to place pin'
             : `Shared Room Map · ${locations.length} location${locations.length === 1 ? '' : 's'}`}
         </span>
-        <span className="text-foreground">OpenStreetMap</span>
+        <span className="font-mono text-[11px] uppercase tracking-wider text-foreground">
+          OpenStreetMap
+        </span>
       </div>
 
-      <div className="relative h-[340px] w-full sm:h-[400px]">
+      {/* Compact Map Layer Controls */}
+      <div
+        role="group"
+        aria-label="Map layer visibility"
+        className="flex flex-wrap items-center gap-1.5 border-b border-border bg-surface px-3 py-2"
+      >
+        {LAYER_CONTROLS.map((ctrl) => {
+          const active = layers[ctrl.key]
+          return (
+            <button
+              key={ctrl.key}
+              type="button"
+              aria-pressed={active}
+              onClick={() => toggleLayer(ctrl.key)}
+              className={
+                active
+                  ? 'rounded-sm border border-foreground/30 bg-background px-2 py-0.5 font-mono text-[10px] font-medium text-foreground'
+                  : 'rounded-sm border border-border bg-transparent px-2 py-0.5 font-mono text-[10px] text-muted-foreground opacity-65 hover:opacity-100'
+              }
+            >
+              {ctrl.label}
+            </button>
+          )
+        })}
+      </div>
+
+      <div className={`relative w-full ${heightClassName}`}>
         <MapContainer
           center={[20, 0]}
           zoom={2}
           scrollWheelZoom
-          className="h-full w-full z-0"
+          className="z-0 h-full w-full"
         >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -219,47 +301,90 @@ export function RoomMap({
           />
           <MapClickPicker active={pickerActive} onPick={onPickCoordinates} />
 
-          {locations.map((loc) => {
-            const isSelf = loc.userId === currentUserId
-            const initials = getInitials(loc.fullName, loc.username)
-            const icon = createPinIcon(initials, isSelf ? 'self' : 'peer')
+          {/* Participant-to-Geometric-Median dashed lines */}
+          {layers.gmLines &&
+            connections.map((conn) =>
+              conn.gmPositions ? (
+                <Polyline
+                  key={`gm-line-${conn.userId}`}
+                  positions={conn.gmPositions}
+                  pathOptions={{
+                    color: '#b45309',
+                    weight: 2,
+                    opacity: 0.78,
+                    dashArray: '6 6',
+                  }}
+                >
+                  <Tooltip sticky>
+                    {conn.label} → GM: {formatShortDist(conn.gmDistanceMeters)}
+                  </Tooltip>
+                </Polyline>
+              ) : null
+            )}
 
-            return (
-              <Marker
-                key={loc.userId}
-                position={[loc.latitude, loc.longitude]}
-                icon={icon}
-              >
-                <Popup>
-                  <div className="min-w-[160px] space-y-1 text-xs">
-                    <p className="font-semibold text-zinc-900">
-                      {loc.fullName ?? 'Participant'}
-                      {isSelf ? ' (You)' : ''}
-                    </p>
-                    {loc.username && (
-                      <p className="font-mono text-[11px] text-zinc-500">
-                        @{loc.username}
+          {/* Participant-to-Minimax dotted lines */}
+          {layers.mmLines &&
+            connections.map((conn) =>
+              conn.mmPositions ? (
+                <Polyline
+                  key={`mm-line-${conn.userId}`}
+                  positions={conn.mmPositions}
+                  pathOptions={{
+                    color: '#1e3a5f',
+                    weight: 2,
+                    opacity: 0.75,
+                    dashArray: '2 6',
+                  }}
+                >
+                  <Tooltip sticky>
+                    {conn.label} → MM: {formatShortDist(conn.mmDistanceMeters)}
+                  </Tooltip>
+                </Polyline>
+              ) : null
+            )}
+
+          {layers.participants &&
+            locations.map((loc) => {
+              const isSelf = loc.userId === currentUserId
+              const initials = getInitials(loc.fullName, loc.username)
+              const icon = createPinIcon(initials, isSelf ? 'self' : 'peer')
+
+              return (
+                <Marker
+                  key={loc.userId}
+                  position={[loc.latitude, loc.longitude]}
+                  icon={icon}
+                >
+                  <Popup>
+                    <div className="min-w-[160px] space-y-1 text-xs">
+                      <p className="font-semibold text-zinc-900">
+                        {loc.fullName ?? 'Participant'}
+                        {isSelf ? ' (You)' : ''}
                       </p>
-                    )}
-                    <p className="inline-block rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-700">
-                      {SOURCE_LABELS[loc.source]}
-                    </p>
-                    {loc.label && (
-                      <p className="text-[11px] text-zinc-600">{loc.label}</p>
-                    )}
-                    {loc.source === 'current_location' &&
-                      loc.accuracyMeters !== null && (
-                        <p className="font-mono text-[10px] text-zinc-500">
-                          Accuracy: ±{Math.round(loc.accuracyMeters)}m
+                      {loc.username && (
+                        <p className="font-mono text-[11px] text-zinc-500">
+                          @{loc.username}
                         </p>
                       )}
-                  </div>
-                </Popup>
-              </Marker>
-            )
-          })}
+                      <p className="inline-block rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-700">
+                        {SOURCE_LABELS[loc.source]}
+                      </p>
+                      {loc.label && (
+                        <p className="text-[11px] text-zinc-600">{loc.label}</p>
+                      )}
+                      {loc.source === 'current_location' &&
+                        loc.accuracyMeters !== null && (
+                          <p className="font-mono text-[10px] text-zinc-500">
+                            Accuracy: ±{Math.round(loc.accuracyMeters)}m
+                          </p>
+                        )}
+                    </div>
+                  </Popup>
+                </Marker>
+              )
+            })}
 
-          {optimization && (
+          {layers.gmMarker && optimization && (
             <Marker
               position={[
                 optimization.geometricMedian.latitude,
@@ -289,7 +414,7 @@ export function RoomMap({
             </Marker>
           )}
 
-          {optimization && !optPointsOverlap && (
+          {layers.mmMarker && optimization && !optPointsOverlap && (
             <Marker
               position={[
                 optimization.minimax.latitude,
@@ -314,29 +439,30 @@ export function RoomMap({
             </Marker>
           )}
 
-          {venues.map((venue) => (
-            <Marker
-              key={venue.providerPlaceId}
-              position={[venue.latitude, venue.longitude]}
-              icon={venueIcon}
-            >
-              <Popup>
-                <div className="min-w-[170px] space-y-1 text-xs">
-                  <p className="font-semibold text-zinc-900">{venue.name}</p>
-                  <p className="inline-block rounded bg-teal-50 px-1.5 py-0.5 font-mono text-[10px] uppercase text-teal-800">
-                    {VENUE_CATEGORY_LABELS[venue.category]}
-                  </p>
-                  {venue.address && (
-                    <p className="text-[11px] text-zinc-600">{venue.address}</p>
-                  )}
-                  <p className="font-mono text-[10px] text-zinc-500">
-                    GM: {(venue.distanceFromGeometricMedian / 1000).toFixed(2)} km · MM:{' '}
-                    {(venue.distanceFromMinimax / 1000).toFixed(2)} km
-                  </p>
-                </div>
-              </Popup>
-            </Marker>
-          ))}
+          {layers.venues &&
+            venues.map((venue) => (
+              <Marker
+                key={venue.providerPlaceId}
+                position={[venue.latitude, venue.longitude]}
+                icon={venueIcon}
+              >
+                <Popup>
+                  <div className="min-w-[170px] space-y-1 text-xs">
+                    <p className="font-semibold text-zinc-900">{venue.name}</p>
+                    <p className="inline-block rounded bg-teal-50 px-1.5 py-0.5 font-mono text-[10px] uppercase text-teal-800">
+                      {VENUE_CATEGORY_LABELS[venue.category]}
+                    </p>
+                    {venue.address && (
+                      <p className="text-[11px] text-zinc-600">{venue.address}</p>
+                    )}
+                    <p className="font-mono text-[10px] text-zinc-500">
+                      GM: {(venue.distanceFromGeometricMedian / 1000).toFixed(2)} km · MM:{' '}
+                      {(venue.distanceFromMinimax / 1000).toFixed(2)} km
+                    </p>
+                  </div>
+                </Popup>
+              </Marker>
+            ))}
 
           {draftPin && (
             <Marker
@@ -368,7 +494,7 @@ export function RoomMap({
         {locations.length === 0 && !draftPin && !pickerActive && (
           <div className="pointer-events-none absolute inset-x-4 bottom-4 z-[400] flex justify-center">
             <p className="rounded-md border border-border bg-background/95 px-3.5 py-2 text-xs text-muted-foreground shadow-sm">
-              No participant locations shared yet. Share your starting point below.
+              No participant locations shared yet. Share your starting point from the panel.
             </p>
           </div>
         )}
