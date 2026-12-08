@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   useTransition,
@@ -22,7 +23,11 @@ import type { RoomDetails } from '@/lib/rooms/service'
 import { LocationSharePanel } from './LocationSharePanel'
 import { OptimizationPanel } from './OptimizationPanel'
 import type { DraftLocationPin } from './RoomMap'
-import { VenueDiscoveryPanel } from './VenueDiscoveryPanel'
+import {
+  VenueDiscoveryPanel,
+  type VenueUiError,
+  type VenueUiErrorCode,
+} from './VenueDiscoveryPanel'
 
 function MapSkeleton() {
   return (
@@ -31,7 +36,7 @@ function MapSkeleton() {
         <div className="h-3.5 w-40 animate-pulse rounded bg-muted" />
         <div className="h-3.5 w-24 animate-pulse rounded bg-muted" />
       </div>
-      <div className="h-[340px] w-full animate-pulse bg-muted/60 sm:h-[400px]" />
+      <div className="h-[360px] w-full animate-pulse bg-muted/60 sm:h-[440px] lg:h-[560px]" />
     </div>
   )
 }
@@ -49,6 +54,61 @@ interface RoomWaitingClientProps {
 
 type SyncState = 'connecting' | 'live' | 'reconnecting'
 
+function mapVenueHttpError(
+  status: number,
+  apiErrorCode?: string,
+  apiMessage?: string
+): VenueUiError {
+  if (status === 401) {
+    return {
+      code: 'unauthorized',
+      message: apiMessage ?? 'Please sign in again to discover venues.',
+      retryable: false,
+    }
+  }
+  if (status === 429 || apiErrorCode === 'rate_limited') {
+    return {
+      code: 'rate_limited',
+      message:
+        apiMessage ??
+        'Too many venue requests. Wait a moment before trying again.',
+      retryable: true,
+    }
+  }
+  if (status === 504 || apiErrorCode === 'provider_timeout') {
+    return {
+      code: 'provider_timeout',
+      message:
+        apiMessage ??
+        'The venue provider took too long to respond. Try again shortly.',
+      retryable: true,
+    }
+  }
+  if (status === 400 || status === 404 || apiErrorCode === 'invalid_request') {
+    return {
+      code: 'invalid_request',
+      message:
+        apiMessage ??
+        'Ensure the room is active and at least 2 locations are shared.',
+      retryable: false,
+    }
+  }
+  if (status === 502 || status === 503 || apiErrorCode === 'provider_unavailable') {
+    return {
+      code: 'provider_unavailable',
+      message:
+        apiMessage ??
+        'OpenStreetMap Overpass is temporarily unavailable. Try again shortly.',
+      retryable: true,
+    }
+  }
+  return {
+    code: 'unexpected_error',
+    message: apiMessage ?? 'Unexpected error while searching for venues.',
+    retryable: true,
+  }
+}
+
 export function RoomWaitingClient({
   room: initialRoom,
   initialLocations,
@@ -62,6 +122,7 @@ export function RoomWaitingClient({
   const [syncState, setSyncState] = useState<SyncState>('connecting')
   const [draftPin, setDraftPin] = useState<DraftLocationPin | null>(null)
   const [pickerActive, setPickerActive] = useState(false)
+
   const [optimization, setOptimization] =
     useState<RoomOptimizationResult | null>(null)
   const [optimizationOutdated, setOptimizationOutdated] = useState(false)
@@ -69,11 +130,14 @@ export function RoomWaitingClient({
   const [optimizationError, setOptimizationError] = useState<string | null>(
     null
   )
+
   const [venueCategory, setVenueCategory] = useState<VenueCategoryGroup>('all')
   const [venuesResult, setVenuesResult] = useState<RoomVenuesResult | null>(null)
   const [venuesOutdated, setVenuesOutdated] = useState(false)
   const [isLoadingVenues, setIsLoadingVenues] = useState(false)
-  const [venuesError, setVenuesError] = useState<string | null>(null)
+  const [venuesError, setVenuesError] = useState<VenueUiError | null>(null)
+  const venueAbortRef = useRef<AbortController | null>(null)
+
   const [copiedField, setCopiedField] = useState<'pin' | 'link' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -199,6 +263,7 @@ export function RoomWaitingClient({
 
     return () => {
       active = false
+      venueAbortRef.current?.abort()
       void supabase.removeChannel(channel)
     }
   }, [currentUserId, initialRoom.id, refreshLocations, refreshRoomState])
@@ -274,26 +339,42 @@ export function RoomWaitingClient({
   }
 
   async function handleDiscoverVenues(categoryOverride?: VenueCategoryGroup) {
+    if (isLoadingVenues) return
     const category = categoryOverride ?? venueCategory
+
+    venueAbortRef.current?.abort()
+    const controller = new AbortController()
+    venueAbortRef.current = controller
+
     setVenuesError(null)
     setIsLoadingVenues(true)
+
     try {
       const res = await fetch(
         `/api/rooms/${room.id}/venues?category=${encodeURIComponent(category)}`,
-        { cache: 'no-store' }
+        { cache: 'no-store', signal: controller.signal }
       )
-      const payload = (await res.json()) as {
+      const payload = (await res.json().catch(() => ({}))) as {
         venuesResult?: RoomVenuesResult
         error?: string
+        errorCode?: VenueUiErrorCode
       }
       if (!res.ok || !payload.venuesResult) {
-        setVenuesError(payload.error ?? 'Could not discover venues.')
+        setVenuesError(
+          mapVenueHttpError(res.status, payload.errorCode, payload.error)
+        )
         return
       }
       setVenuesResult(payload.venuesResult)
       setVenuesOutdated(false)
-    } catch {
-      setVenuesError('Network error while discovering venues.')
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') {
+        setVenuesError({
+          code: 'unexpected_error',
+          message: 'Network error while discovering venues. Please retry.',
+          retryable: true,
+        })
+      }
     } finally {
       setIsLoadingVenues(false)
     }
@@ -319,144 +400,228 @@ export function RoomWaitingClient({
 
   return (
     <div className="space-y-6">
-      {/* Status + PIN header */}
-      <div className="rounded-lg border border-border bg-background p-6 sm:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
-          <div>
-            <p className="font-mono text-xs uppercase tracking-[0.18em] text-accent">
-              {isActive ? 'Room Workspace' : 'Room Closed'}
-            </p>
-            <h1 className="mt-1.5 font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-              {isActive
-                ? 'Share locations to coordinate'
-                : 'This room is no longer active'}
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Hosted by{' '}
-              <span className="font-medium text-foreground">
-                {hostMember?.fullName ?? 'Host'}
-              </span>
-              {hostMember?.username ? ` (@${hostMember.username})` : ''}
-            </p>
+      {/* Compact Room Header Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-background px-5 py-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
+              {isActive ? 'Active Room' : 'Room Closed'}
+            </span>
+            <span className="font-mono text-[11px] text-muted-foreground">
+              · {room.members.length}/{room.capacity} joined · {locations.length}{' '}
+              shared
+            </span>
+            <span className="font-mono text-[11px] text-secondary-accent">
+              ·{' '}
+              {syncState === 'live'
+                ? 'Live'
+                : syncState === 'reconnecting'
+                  ? 'Reconnecting'
+                  : 'Connecting'}
+            </span>
           </div>
-
-          <div className="flex items-center gap-2.5">
-            <div className="rounded-md border border-border bg-surface px-3 py-2 text-right">
-              <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                Sync
-              </p>
-              <p className="mt-0.5 font-mono text-xs font-medium uppercase text-secondary-accent">
-                {syncState === 'live'
-                  ? 'Live'
-                  : syncState === 'reconnecting'
-                    ? 'Reconnecting'
-                    : 'Connecting'}
-              </p>
-            </div>
-            <div className="rounded-md border border-border bg-surface px-4 py-2 text-right">
-              <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                Status
-              </p>
-              <p className="mt-0.5 font-mono text-xs font-semibold uppercase text-foreground">
-                {room.status}
-              </p>
-            </div>
-          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Host:{' '}
+            <span className="font-medium text-foreground">
+              {hostMember?.fullName ?? 'Host'}
+            </span>
+            {hostMember?.username ? ` (@${hostMember.username})` : ''} · Expires{' '}
+            {expiresFormatted}
+          </p>
         </div>
 
-        {/* Invitation Sharing Controls */}
-        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="rounded-md border border-border bg-surface p-4">
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-                4-Digit Room PIN
-              </span>
-              <button
-                type="button"
-                onClick={() => handleCopy('pin')}
-                disabled={!isActive}
-                className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-foreground transition-colors hover:text-accent disabled:opacity-40"
-              >
-                {copiedField === 'pin' ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-secondary-accent" />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    Copy PIN
-                  </>
-                )}
-              </button>
-            </div>
-            <p className="mt-2 font-mono text-3xl font-semibold tracking-[0.3em] text-foreground">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5">
+            <span className="font-mono text-[11px] uppercase text-muted-foreground">
+              PIN
+            </span>
+            <span className="font-mono text-sm font-semibold tracking-widest text-foreground">
               {room.pin}
-            </p>
+            </span>
+            <button
+              type="button"
+              onClick={() => handleCopy('pin')}
+              disabled={!isActive}
+              aria-label="Copy room PIN"
+              className="text-muted-foreground transition-colors hover:text-accent disabled:opacity-40"
+            >
+              {copiedField === 'pin' ? (
+                <Check className="h-3.5 w-3.5 text-secondary-accent" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+            </button>
           </div>
 
-          <div className="flex flex-col justify-between rounded-md border border-border bg-surface p-4">
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
-                Invitation Link
-              </span>
-              <button
-                type="button"
-                onClick={() => handleCopy('link')}
-                disabled={!isActive}
-                className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-foreground transition-colors hover:text-accent disabled:opacity-40"
-              >
-                {copiedField === 'link' ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-secondary-accent" />
-                    Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    Copy Link
-                  </>
-                )}
-              </button>
-            </div>
-            <p className="mt-2 truncate font-mono text-xs text-muted-foreground">
-              {invitePath}
-            </p>
-          </div>
-        </div>
+          <button
+            type="button"
+            onClick={() => handleCopy('link')}
+            disabled={!isActive}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 font-mono text-xs font-medium text-foreground transition-colors hover:border-foreground/40 disabled:opacity-40"
+          >
+            {copiedField === 'link' ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-secondary-accent" />
+                Copied Link
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                Copy Invite
+              </>
+            )}
+          </button>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-muted-foreground">
-          <span>
-            Participants: {room.members.length} / {room.capacity} · Shared
-            locations: {locations.length}
-          </span>
-          <span>Expires: {expiresFormatted}</span>
+          {!isHost && (
+            <button
+              type="button"
+              onClick={handleLeave}
+              disabled={isPending}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-destructive hover:text-destructive disabled:opacity-50"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              Leave
+            </button>
+          )}
+
+          {isHost && isActive && (
+            <button
+              type="button"
+              onClick={handleCloseRoom}
+              disabled={isPending}
+              className="inline-flex items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-1.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive hover:text-white disabled:opacity-50"
+            >
+              <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              Close Room
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Shared Interactive Room Map */}
-      <RoomMap
-        locations={locations}
-        currentUserId={currentUserId}
-        draftPin={draftPin}
-        pickerActive={pickerActive}
-        optimization={optimization}
-        venues={venuesResult?.venues ?? []}
-        onPickCoordinates={handlePickCoordinates}
-      />
+      {error && (
+        <p
+          role="alert"
+          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+        >
+          {error}
+        </p>
+      )}
 
-      {/* Optimization Engine */}
-      <OptimizationPanel
-        isActive={isActive}
-        sharedLocationCount={locations.length}
-        optimization={optimization}
-        isOutdated={optimizationOutdated}
-        isCalculating={isOptimizing}
-        error={optimizationError}
-        onCalculate={handleCalculateOptimization}
-      />
+      {/* Map-First Horizontally Balanced Workspace */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        {/* Dominant Map Area (~62-66% on desktop) */}
+        <div className="lg:sticky lg:top-20 lg:col-span-7 xl:col-span-8">
+          <RoomMap
+            locations={locations}
+            currentUserId={currentUserId}
+            draftPin={draftPin}
+            pickerActive={pickerActive}
+            optimization={optimization}
+            venues={venuesResult?.venues ?? []}
+            heightClassName="h-[360px] sm:h-[440px] lg:h-[580px]"
+            onPickCoordinates={handlePickCoordinates}
+          />
+        </div>
 
-      {/* Venue Discovery */}
+        {/* Right-Side Control Panel (~34-38% on desktop) */}
+        <div className="space-y-5 lg:col-span-5 xl:col-span-4">
+          <LocationSharePanel
+            roomId={room.id}
+            isActive={isActive}
+            hasSharedLocation={hasSharedOwnLocation}
+            draftPin={draftPin}
+            pickerActive={pickerActive}
+            onStartMapPicker={() => {
+              setDraftPin(null)
+              setPickerActive((prev) => !prev)
+            }}
+            onSelectDraft={(draft) => {
+              setPickerActive(false)
+              setDraftPin(draft)
+            }}
+            onLocationSaved={refreshLocations}
+          />
+
+          <OptimizationPanel
+            isActive={isActive}
+            sharedLocationCount={locations.length}
+            optimization={optimization}
+            isOutdated={optimizationOutdated}
+            isCalculating={isOptimizing}
+            error={optimizationError}
+            onCalculate={handleCalculateOptimization}
+          />
+
+          {/* Compact Participants Panel */}
+          <div className="rounded-lg border border-border bg-background p-5">
+            <div className="flex items-center justify-between border-b border-border pb-2.5">
+              <h2 className="font-heading text-base font-semibold text-foreground">
+                Participants
+              </h2>
+              <span className="font-mono text-xs text-muted-foreground">
+                {room.members.length} joined
+              </span>
+            </div>
+
+            <ul className="divide-y divide-border">
+              {room.members.map((member) => {
+                const isOnline =
+                  member.userId === currentUserId ||
+                  onlineUserIds.includes(member.userId)
+                const hasShared = sharedUserIds.has(member.userId)
+                return (
+                  <li
+                    key={member.userId}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        aria-label={isOnline ? 'Online' : 'Offline'}
+                        title={isOnline ? 'Online' : 'Offline'}
+                        className={
+                          isOnline
+                            ? 'h-2 w-2 shrink-0 rounded-full bg-secondary-accent'
+                            : 'h-2 w-2 shrink-0 rounded-full bg-border'
+                        }
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-foreground">
+                          {member.fullName ?? 'Unnamed user'}
+                          {member.userId === currentUserId ? ' (You)' : ''}
+                        </p>
+                        {member.username && (
+                          <p className="truncate font-mono text-[11px] text-muted-foreground">
+                            @{member.username}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={
+                          hasShared
+                            ? 'rounded-sm border border-secondary-accent/40 bg-secondary-accent/10 px-1.5 py-0.5 font-mono text-[10px] text-secondary-accent'
+                            : 'rounded-sm border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground'
+                        }
+                      >
+                        {hasShared ? 'Shared' : 'Pending'}
+                      </span>
+                      {member.role === 'host' && (
+                        <span className="rounded-sm border border-accent/40 bg-accent/10 px-1.5 py-0.5 font-mono text-[10px] uppercase text-accent">
+                          Host
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      {/* Full-width Venue Discovery Grid */}
       <VenueDiscoveryPanel
         isActive={isActive}
         hasOptimization={Boolean(optimization) && !optimizationOutdated}
@@ -473,131 +638,6 @@ export function RoomWaitingClient({
         }}
         onDiscover={handleDiscoverVenues}
       />
-
-      {/* Location Sharing Controls (3 Input Methods + Unified Confirmation) */}
-      <LocationSharePanel
-        roomId={room.id}
-        isActive={isActive}
-        hasSharedLocation={hasSharedOwnLocation}
-        draftPin={draftPin}
-        pickerActive={pickerActive}
-        onStartMapPicker={() => {
-          setDraftPin(null)
-          setPickerActive((prev) => !prev)
-        }}
-        onSelectDraft={(draft) => {
-          setPickerActive(false)
-          setDraftPin(draft)
-        }}
-        onLocationSaved={refreshLocations}
-      />
-
-      {/* Members List */}
-      <div className="rounded-lg border border-border bg-background p-6 sm:p-8">
-        <div className="flex items-center justify-between border-b border-border pb-3">
-          <h2 className="font-heading text-lg font-semibold text-foreground">
-            Participants
-          </h2>
-          <span className="font-mono text-xs text-muted-foreground">
-            {room.members.length} joined
-          </span>
-        </div>
-
-        <ul className="divide-y divide-border">
-          {room.members.map((member) => {
-            const isOnline =
-              member.userId === currentUserId ||
-              onlineUserIds.includes(member.userId)
-            const hasShared = sharedUserIds.has(member.userId)
-            return (
-              <li
-                key={member.userId}
-                className="flex flex-wrap items-center justify-between gap-3 py-3.5"
-              >
-                <div className="flex items-center gap-3">
-                  <span
-                    aria-label={isOnline ? 'Online' : 'Offline'}
-                    title={isOnline ? 'Online' : 'Offline'}
-                    className={
-                      isOnline
-                        ? 'h-2 w-2 rounded-full bg-secondary-accent'
-                        : 'h-2 w-2 rounded-full bg-border'
-                    }
-                  />
-                  <div>
-                    <p className="text-sm font-medium text-foreground">
-                      {member.fullName ?? 'Unnamed user'}
-                      {member.userId === currentUserId ? ' (You)' : ''}
-                    </p>
-                    {member.username && (
-                      <p className="font-mono text-xs text-muted-foreground">
-                        @{member.username}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span
-                    className={
-                      hasShared
-                        ? 'rounded-sm border border-secondary-accent/40 bg-secondary-accent/10 px-2 py-0.5 font-mono text-[11px] text-secondary-accent'
-                        : 'rounded-sm border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-muted-foreground'
-                    }
-                  >
-                    {hasShared ? 'Location shared' : 'Not shared yet'}
-                  </span>
-                  <span
-                    className={
-                      member.role === 'host'
-                        ? 'rounded-sm border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-accent'
-                        : 'rounded-sm border border-border bg-surface px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-muted-foreground'
-                    }
-                  >
-                    {member.role}
-                  </span>
-                </div>
-              </li>
-            )
-          })}
-        </ul>
-      </div>
-
-      {error && (
-        <p
-          role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
-        >
-          {error}
-        </p>
-      )}
-
-      {/* Room Actions */}
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        {!isHost && (
-          <button
-            type="button"
-            onClick={handleLeave}
-            disabled={isPending}
-            className="inline-flex items-center gap-2 rounded-md border border-border bg-background px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:border-destructive hover:text-destructive disabled:opacity-50"
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            {isPending ? 'Leaving...' : 'Leave Room'}
-          </button>
-        )}
-
-        {isHost && isActive && (
-          <button
-            type="button"
-            onClick={handleCloseRoom}
-            disabled={isPending}
-            className="inline-flex items-center gap-2 rounded-md border border-destructive/50 bg-destructive/10 px-4 py-2.5 text-sm font-medium text-destructive transition-colors hover:bg-destructive hover:text-white disabled:opacity-50"
-          >
-            <XCircle className="h-4 w-4" aria-hidden="true" />
-            {isPending ? 'Closing...' : 'Close Room'}
-          </button>
-        )}
-      </div>
     </div>
   )
 }

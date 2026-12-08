@@ -27,7 +27,7 @@ export default async function RoomPage({ params }: RoomPageProps) {
     <div className="bg-survey-grid flex min-h-screen flex-col bg-background text-foreground">
       <AppNavbar />
 
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10 sm:px-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
         <RoomWaitingClient
           room={room}
           initialLocations={locations ?? []}
