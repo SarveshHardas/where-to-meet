@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { getSessionUser, isProfileComplete } from '@/lib/auth'
 import { getAuthorizedRoomLocations } from '@/lib/locations/service'
@@ -6,6 +7,14 @@ import { getAuthorizedRoom } from '@/lib/rooms/service'
 import { getPersistedRoomState } from '@/lib/rooms/state'
 import { RoomWaitingClient } from '@/components/rooms/RoomWaitingClient'
 import { AppNavbar } from '@/components/dashboard/AppNavbar'
+
+export const metadata: Metadata = {
+  title: 'Meeting Room — WhereToMeet',
+  robots: {
+    index: false,
+    follow: false,
+  },
+}
 
 interface RoomPageProps {
   params: Promise<{ roomId: string }>
