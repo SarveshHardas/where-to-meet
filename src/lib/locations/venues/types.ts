@@ -17,8 +17,10 @@ export type VenueCategoryGroup =
   | 'outdoor_recreation'
   | 'meeting_places'
 
+export type VenueProviderId = 'geoapify_places' | 'openstreetmap_overpass'
+
 export interface NormalizedVenue {
-  provider: 'openstreetmap_overpass'
+  provider: VenueProviderId
   providerPlaceId: string
   name: string
   category: VenueCategory
@@ -62,7 +64,7 @@ export interface VenueSearchCenter {
 }
 
 export interface VenueProvider {
-  readonly id: 'openstreetmap_overpass'
+  readonly id: VenueProviderId
   searchNearby(params: {
     centers: VenueSearchCenter[]
     radiusMeters: number

@@ -79,3 +79,34 @@ export function mapOsmTagsToCategory(
 
   return null
 }
+
+export const GEOAPIFY_CATEGORY_MAP: Record<VenueCategory, string> = {
+  restaurant: 'catering.restaurant',
+  cafe: 'catering.cafe',
+  fast_food: 'catering.fast_food',
+  food_court: 'catering.food_court',
+  bakery: 'commercial.food_and_drink.bakery',
+  mall: 'commercial.shopping_mall',
+  cinema: 'entertainment.cinema',
+  park: 'leisure.park',
+  plaza: 'tourism.sights',
+  community_space: 'entertainment.culture',
+}
+
+export function mapGeoapifyCategoriesToVenueCategory(
+  geoCategories: string[]
+): VenueCategory | null {
+  for (const raw of geoCategories) {
+    if (raw.startsWith('catering.restaurant')) return 'restaurant'
+    if (raw.startsWith('catering.cafe')) return 'cafe'
+    if (raw.startsWith('catering.fast_food')) return 'fast_food'
+    if (raw.startsWith('catering.food_court')) return 'food_court'
+    if (raw.startsWith('commercial.food_and_drink.bakery')) return 'bakery'
+    if (raw.startsWith('commercial.shopping_mall')) return 'mall'
+    if (raw.startsWith('entertainment.cinema')) return 'cinema'
+    if (raw.startsWith('leisure.park')) return 'park'
+    if (raw.startsWith('tourism.sights')) return 'plaza'
+    if (raw.startsWith('entertainment.culture')) return 'community_space'
+  }
+  return null
+}

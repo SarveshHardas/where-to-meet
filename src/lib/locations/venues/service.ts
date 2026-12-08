@@ -19,6 +19,7 @@ import type {
   RoomVenuesResult,
   VenueCategoryGroup,
   VenueProvider,
+  VenueProviderId,
   VenueSearchCenter,
 } from './types'
 
@@ -52,7 +53,7 @@ export function normalizeAndDeduplicateWithStats(
   rawVenues: RawProviderVenue[],
   gmPoint: GeoPoint,
   mmPoint: GeoPoint,
-  providerId: 'openstreetmap_overpass' = 'openstreetmap_overpass',
+  providerId: VenueProviderId = 'openstreetmap_overpass',
   limit: number = MAX_VENUE_RESULTS
 ): { venues: NormalizedVenue[]; normalizedCount: number } {
   const seenIds = new Set<string>()
@@ -122,7 +123,7 @@ export function normalizeAndDeduplicateVenues(
   rawVenues: RawProviderVenue[],
   gmPoint: GeoPoint,
   mmPoint: GeoPoint,
-  providerId: 'openstreetmap_overpass' = 'openstreetmap_overpass',
+  providerId: VenueProviderId = 'openstreetmap_overpass',
   limit: number = MAX_VENUE_RESULTS
 ): NormalizedVenue[] {
   return normalizeAndDeduplicateWithStats(
