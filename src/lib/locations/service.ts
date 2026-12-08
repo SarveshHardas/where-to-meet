@@ -8,6 +8,8 @@ import {
   type LocationSource,
 } from '@/lib/db/schema'
 import { roomIdSchema } from '@/lib/rooms/validation'
+import { bumpRoomLocationRevision } from '@/lib/rooms/state'
+import { recalculateRoomOptimizationOnLocationChange } from './optimization/service'
 import { locationInputSchema, type LocationInput } from './validation'
 
 export interface ParticipantLocationInfo {
@@ -100,7 +102,9 @@ export async function upsertParticipantLocation(
 
   const db = getDb()
 
-  return db.transaction(async (tx) => {
+  const result:
+    | { ok: true; location: ParticipantLocationInfo }
+    | { ok: false; error: string; status: 400 | 404 | 403 } = await db.transaction(async (tx) => {
     const [membership] = await tx
       .select({ id: roomMembers.id })
       .from(roomMembers)
@@ -167,6 +171,8 @@ export async function upsertParticipantLocation(
         },
       })
 
+    await bumpRoomLocationRevision(tx, roomId)
+
     const [profile] = await tx
       .select({
         fullName: profiles.fullName,
@@ -177,7 +183,7 @@ export async function upsertParticipantLocation(
       .limit(1)
 
     return {
-      ok: true,
+      ok: true as const,
       location: {
         userId,
         fullName: profile?.fullName ?? null,
@@ -191,6 +197,12 @@ export async function upsertParticipantLocation(
       },
     }
   })
+
+  if (result.ok) {
+    await recalculateRoomOptimizationOnLocationChange(roomId)
+  }
+
+  return result
 }
 
 export async function withdrawParticipantLocation(
@@ -219,14 +231,20 @@ export async function withdrawParticipantLocation(
     }
   }
 
-  await db
-    .delete(participantLocations)
-    .where(
-      and(
-        eq(participantLocations.roomId, roomId),
-        eq(participantLocations.userId, userId)
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(participantLocations)
+      .where(
+        and(
+          eq(participantLocations.roomId, roomId),
+          eq(participantLocations.userId, userId)
+        )
       )
-    )
+
+    await bumpRoomLocationRevision(tx, roomId)
+  })
+
+  await recalculateRoomOptimizationOnLocationChange(roomId)
 
   return { ok: true }
 }
