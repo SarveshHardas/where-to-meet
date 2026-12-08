@@ -14,6 +14,8 @@ import {
 import type { LocationSource } from '@/lib/db/schema'
 import type { RoomOptimizationResult } from '@/lib/locations/optimization/types'
 import type { ParticipantLocationInfo } from '@/lib/locations/service'
+import { VENUE_CATEGORY_LABELS } from '@/lib/locations/venues/categories'
+import type { NormalizedVenue } from '@/lib/locations/venues/types'
 
 export interface DraftLocationPin {
   latitude: number
@@ -29,6 +31,7 @@ interface RoomMapProps {
   draftPin: DraftLocationPin | null
   pickerActive: boolean
   optimization?: RoomOptimizationResult | null
+  venues?: NormalizedVenue[]
   onPickCoordinates?: (lat: number, lng: number) => void
 }
 
@@ -76,14 +79,26 @@ function createOptimizationIcon(label: 'GM' | 'MM') {
   })
 }
 
+function createVenueIcon() {
+  return L.divIcon({
+    className: 'wtm-venue-pin',
+    html: `<div style="width:22px;height:22px;border-radius:6px;background:#0f766e;color:#faf8f4;border:2px solid #faf8f4;display:flex;align-items:center;justify-content:center;font-family:ui-monospace,monospace;font-size:10px;font-weight:700;box-shadow:0 2px 5px rgba(0,0,0,0.28);">V</div>`,
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+    popupAnchor: [0, -11],
+  })
+}
+
 function MapViewportController({
   locations,
   draftPin,
   optimization,
+  venues,
 }: {
   locations: ParticipantLocationInfo[]
   draftPin: DraftLocationPin | null
   optimization?: RoomOptimizationResult | null
+  venues?: NormalizedVenue[]
 }) {
   const map = useMap()
 
@@ -109,6 +124,11 @@ function MapViewportController({
         optimization.minimax.longitude,
       ])
     }
+    if (venues && venues.length > 0) {
+      for (const v of venues) {
+        points.push([v.latitude, v.longitude])
+      }
+    }
 
     if (points.length === 0) {
       map.setView([20, 0], 2, { animate: false })
@@ -122,7 +142,7 @@ function MapViewportController({
 
     const bounds = L.latLngBounds(points)
     map.fitBounds(bounds, { padding: [48, 48], maxZoom: 14, animate: true })
-  }, [draftPin, locations, map, optimization])
+  }, [draftPin, locations, map, optimization, venues])
 
   return null
 }
@@ -149,11 +169,13 @@ export function RoomMap({
   draftPin,
   pickerActive,
   optimization = null,
+  venues = [],
   onPickCoordinates,
 }: RoomMapProps) {
   const draftIcon = useMemo(() => createPinIcon('PIN', 'draft'), [])
   const gmIcon = useMemo(() => createOptimizationIcon('GM'), [])
   const mmIcon = useMemo(() => createOptimizationIcon('MM'), [])
+  const venueIcon = useMemo(() => createVenueIcon(), [])
 
   const optPointsOverlap = Boolean(
     optimization &&
@@ -193,6 +215,7 @@ export function RoomMap({
             locations={locations}
             draftPin={draftPin}
             optimization={optimization}
+            venues={venues}
           />
           <MapClickPicker active={pickerActive} onPick={onPickCoordinates} />
 
@@ -290,6 +313,30 @@ export function RoomMap({
               </Popup>
             </Marker>
           )}
+
+          {venues.map((venue) => (
+            <Marker
+              key={venue.providerPlaceId}
+              position={[venue.latitude, venue.longitude]}
+              icon={venueIcon}
+            >
+              <Popup>
+                <div className="min-w-[170px] space-y-1 text-xs">
+                  <p className="font-semibold text-zinc-900">{venue.name}</p>
+                  <p className="inline-block rounded bg-teal-50 px-1.5 py-0.5 font-mono text-[10px] uppercase text-teal-800">
+                    {VENUE_CATEGORY_LABELS[venue.category]}
+                  </p>
+                  {venue.address && (
+                    <p className="text-[11px] text-zinc-600">{venue.address}</p>
+                  )}
+                  <p className="font-mono text-[10px] text-zinc-500">
+                    GM: {(venue.distanceFromGeometricMedian / 1000).toFixed(2)} km · MM:{' '}
+                    {(venue.distanceFromMinimax / 1000).toFixed(2)} km
+                  </p>
+                </div>
+              </Popup>
+            </Marker>
+          ))}
 
           {draftPin && (
             <Marker

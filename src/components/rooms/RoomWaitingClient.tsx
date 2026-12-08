@@ -14,10 +14,15 @@ import { closeRoomAction, leaveRoomAction } from '@/app/actions/rooms'
 import { createClient } from '@/lib/client'
 import type { RoomOptimizationResult } from '@/lib/locations/optimization/types'
 import type { ParticipantLocationInfo } from '@/lib/locations/service'
+import type {
+  RoomVenuesResult,
+  VenueCategoryGroup,
+} from '@/lib/locations/venues/types'
 import type { RoomDetails } from '@/lib/rooms/service'
 import { LocationSharePanel } from './LocationSharePanel'
 import { OptimizationPanel } from './OptimizationPanel'
 import type { DraftLocationPin } from './RoomMap'
+import { VenueDiscoveryPanel } from './VenueDiscoveryPanel'
 
 function MapSkeleton() {
   return (
@@ -64,6 +69,11 @@ export function RoomWaitingClient({
   const [optimizationError, setOptimizationError] = useState<string | null>(
     null
   )
+  const [venueCategory, setVenueCategory] = useState<VenueCategoryGroup>('all')
+  const [venuesResult, setVenuesResult] = useState<RoomVenuesResult | null>(null)
+  const [venuesOutdated, setVenuesOutdated] = useState(false)
+  const [isLoadingVenues, setIsLoadingVenues] = useState(false)
+  const [venuesError, setVenuesError] = useState<string | null>(null)
   const [copiedField, setCopiedField] = useState<'pin' | 'link' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -108,6 +118,7 @@ export function RoomWaitingClient({
       if (payload.locations) {
         setLocations(payload.locations)
         setOptimizationOutdated(true)
+        setVenuesOutdated(true)
       }
     } catch {
       // Transient error; next reconnect or event will reconcile
@@ -254,10 +265,37 @@ export function RoomWaitingClient({
       }
       setOptimization(payload.optimization)
       setOptimizationOutdated(false)
+      setVenuesOutdated(true)
     } catch {
       setOptimizationError('Network error while calculating meeting points.')
     } finally {
       setIsOptimizing(false)
+    }
+  }
+
+  async function handleDiscoverVenues(categoryOverride?: VenueCategoryGroup) {
+    const category = categoryOverride ?? venueCategory
+    setVenuesError(null)
+    setIsLoadingVenues(true)
+    try {
+      const res = await fetch(
+        `/api/rooms/${room.id}/venues?category=${encodeURIComponent(category)}`,
+        { cache: 'no-store' }
+      )
+      const payload = (await res.json()) as {
+        venuesResult?: RoomVenuesResult
+        error?: string
+      }
+      if (!res.ok || !payload.venuesResult) {
+        setVenuesError(payload.error ?? 'Could not discover venues.')
+        return
+      }
+      setVenuesResult(payload.venuesResult)
+      setVenuesOutdated(false)
+    } catch {
+      setVenuesError('Network error while discovering venues.')
+    } finally {
+      setIsLoadingVenues(false)
     }
   }
 
@@ -403,6 +441,7 @@ export function RoomWaitingClient({
         draftPin={draftPin}
         pickerActive={pickerActive}
         optimization={optimization}
+        venues={venuesResult?.venues ?? []}
         onPickCoordinates={handlePickCoordinates}
       />
 
@@ -415,6 +454,24 @@ export function RoomWaitingClient({
         isCalculating={isOptimizing}
         error={optimizationError}
         onCalculate={handleCalculateOptimization}
+      />
+
+      {/* Venue Discovery */}
+      <VenueDiscoveryPanel
+        isActive={isActive}
+        hasOptimization={Boolean(optimization) && !optimizationOutdated}
+        selectedCategory={venueCategory}
+        venuesResult={venuesResult}
+        isOutdated={venuesOutdated}
+        isLoading={isLoadingVenues}
+        error={venuesError}
+        onSelectCategory={(group) => {
+          setVenueCategory(group)
+          if (optimization && !optimizationOutdated) {
+            void handleDiscoverVenues(group)
+          }
+        }}
+        onDiscover={handleDiscoverVenues}
       />
 
       {/* Location Sharing Controls (3 Input Methods + Unified Confirmation) */}
