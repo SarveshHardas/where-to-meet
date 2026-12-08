@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import { getSessionUser, isProfileComplete } from '@/lib/auth'
 import { getAuthorizedRoomLocations } from '@/lib/locations/service'
 import { getAuthorizedRoom } from '@/lib/rooms/service'
+import { getPersistedRoomState } from '@/lib/rooms/state'
 import { RoomWaitingClient } from '@/components/rooms/RoomWaitingClient'
 import { AppNavbar } from '@/components/dashboard/AppNavbar'
 
@@ -15,9 +16,10 @@ export default async function RoomPage({ params }: RoomPageProps) {
   if (!user) redirect(`/login?next=${encodeURIComponent(`/rooms/${roomId}`)}`)
   if (!isProfileComplete(user)) redirect('/onboarding')
 
-  const [room, locations] = await Promise.all([
+  const [room, locations, roomState] = await Promise.all([
     getAuthorizedRoom(roomId, user.id),
     getAuthorizedRoomLocations(roomId, user.id),
+    getPersistedRoomState(roomId),
   ])
   if (!room) {
     notFound()
@@ -31,6 +33,7 @@ export default async function RoomPage({ params }: RoomPageProps) {
         <RoomWaitingClient
           room={room}
           initialLocations={locations ?? []}
+          initialRoomState={roomState}
           currentUserId={user.id}
         />
       </main>

@@ -1,0 +1,37 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { getSessionUser } from '@/lib/auth'
+import { getAuthorizedRoomLocations } from '@/lib/locations/service'
+import { getAuthorizedRoom } from '@/lib/rooms/service'
+import { getPersistedRoomState } from '@/lib/rooms/state'
+
+export const dynamic = 'force-dynamic'
+
+export async function GET(
+  _request: NextRequest,
+  context: { params: Promise<{ roomId: string }> }
+) {
+  const user = await getSessionUser()
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  const { roomId } = await context.params
+  const [room, locations, roomState] = await Promise.all([
+    getAuthorizedRoom(roomId, user.id),
+    getAuthorizedRoomLocations(roomId, user.id),
+    getPersistedRoomState(roomId),
+  ])
+
+  if (!room) {
+    return NextResponse.json({ error: 'Room not found.' }, { status: 404 })
+  }
+
+  return NextResponse.json(
+    {
+      room,
+      locations: locations ?? [],
+      roomState,
+    },
+    { status: 200 }
+  )
+}

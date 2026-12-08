@@ -20,6 +20,7 @@ import type {
   VenueCategoryGroup,
 } from '@/lib/locations/venues/types'
 import type { RoomDetails } from '@/lib/rooms/service'
+import type { RoomSharedState } from '@/lib/rooms/state'
 import { LocationSharePanel } from './LocationSharePanel'
 import { OptimizationPanel } from './OptimizationPanel'
 import type { DraftLocationPin } from './RoomMap'
@@ -49,6 +50,7 @@ const RoomMap = dynamic(
 interface RoomWaitingClientProps {
   room: RoomDetails
   initialLocations: ParticipantLocationInfo[]
+  initialRoomState: RoomSharedState
   currentUserId: string
 }
 
@@ -112,6 +114,7 @@ function mapVenueHttpError(
 export function RoomWaitingClient({
   room: initialRoom,
   initialLocations,
+  initialRoomState,
   currentUserId,
 }: RoomWaitingClientProps) {
   const router = useRouter()
@@ -124,19 +127,29 @@ export function RoomWaitingClient({
   const [pickerActive, setPickerActive] = useState(false)
 
   const [optimization, setOptimization] =
-    useState<RoomOptimizationResult | null>(null)
-  const [optimizationOutdated, setOptimizationOutdated] = useState(false)
+    useState<RoomOptimizationResult | null>(initialRoomState.optimization)
+  const [optimizationOutdated, setOptimizationOutdated] = useState(
+    initialRoomState.optimizationStatus === 'stale'
+  )
   const [isOptimizing, setIsOptimizing] = useState(false)
   const [optimizationError, setOptimizationError] = useState<string | null>(
     null
   )
 
-  const [venueCategory, setVenueCategory] = useState<VenueCategoryGroup>('all')
-  const [venuesResult, setVenuesResult] = useState<RoomVenuesResult | null>(null)
-  const [venuesOutdated, setVenuesOutdated] = useState(false)
+  const [venueCategory, setVenueCategory] = useState<VenueCategoryGroup>(
+    initialRoomState.venueCategory
+  )
+  const [venuesResult, setVenuesResult] = useState<RoomVenuesResult | null>(
+    initialRoomState.venuesResult
+  )
+  const [venuesOutdated, setVenuesOutdated] = useState(
+    initialRoomState.venuesResult !== null &&
+      initialRoomState.venuesRevision !== initialRoomState.locationRevision
+  )
   const [isLoadingVenues, setIsLoadingVenues] = useState(false)
   const [venuesError, setVenuesError] = useState<VenueUiError | null>(null)
   const venueAbortRef = useRef<AbortController | null>(null)
+  const syncSeqRef = useRef(0)
 
   const [copiedField, setCopiedField] = useState<'pin' | 'link' | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -148,46 +161,48 @@ export function RoomWaitingClient({
     () => false
   )
 
-  const refreshRoomState = useCallback(async () => {
+  const applySharedRoomState = useCallback((state: RoomSharedState) => {
+    setOptimization(state.optimization)
+    setOptimizationOutdated(state.optimizationStatus === 'stale')
+    setVenueCategory(state.venueCategory)
+    setVenuesResult(state.venuesResult)
+    setVenuesOutdated(
+      state.venuesResult !== null &&
+        state.venuesRevision !== state.locationRevision
+    )
+  }, [])
+
+  const refreshFullRoomState = useCallback(async () => {
+    const seq = ++syncSeqRef.current
     try {
-      const res = await fetch(`/api/rooms/${initialRoom.id}`, {
+      const res = await fetch(`/api/rooms/${initialRoom.id}/state`, {
         cache: 'no-store',
       })
+      if (seq !== syncSeqRef.current) return
       if (res.status === 404 || res.status === 401) {
         router.replace('/dashboard')
         return
       }
       if (!res.ok) return
-      const payload = (await res.json()) as { room?: RoomDetails }
+      const payload = (await res.json()) as {
+        room?: RoomDetails
+        locations?: ParticipantLocationInfo[]
+        roomState?: RoomSharedState
+      }
+      if (seq !== syncSeqRef.current) return
       if (payload.room) {
         setRoom(payload.room)
       }
-    } catch {
-      // Transient error; next reconnect or event will reconcile
-    }
-  }, [initialRoom.id, router])
-
-  const refreshLocations = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/rooms/${initialRoom.id}/locations`, {
-        cache: 'no-store',
-      })
-      if (res.status === 404 || res.status === 401) {
-        return
-      }
-      if (!res.ok) return
-      const payload = (await res.json()) as {
-        locations?: ParticipantLocationInfo[]
-      }
       if (payload.locations) {
         setLocations(payload.locations)
-        setOptimizationOutdated(true)
-        setVenuesOutdated(true)
+      }
+      if (payload.roomState) {
+        applySharedRoomState(payload.roomState)
       }
     } catch {
       // Transient error; next reconnect or event will reconcile
     }
-  }, [initialRoom.id])
+  }, [applySharedRoomState, initialRoom.id, router])
 
   useEffect(() => {
     const supabase = createClient()
@@ -212,8 +227,7 @@ export function RoomWaitingClient({
         },
         () => {
           if (active) {
-            void refreshRoomState()
-            void refreshLocations()
+            void refreshFullRoomState()
           }
         }
       )
@@ -226,7 +240,7 @@ export function RoomWaitingClient({
           filter: `id=eq.${initialRoom.id}`,
         },
         () => {
-          if (active) void refreshRoomState()
+          if (active) void refreshFullRoomState()
         }
       )
       .on(
@@ -238,7 +252,19 @@ export function RoomWaitingClient({
           filter: `room_id=eq.${initialRoom.id}`,
         },
         () => {
-          if (active) void refreshLocations()
+          if (active) void refreshFullRoomState()
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'room_states',
+          filter: `room_id=eq.${initialRoom.id}`,
+        },
+        () => {
+          if (active) void refreshFullRoomState()
         }
       )
       .on('presence', { event: 'sync' }, () => {
@@ -251,7 +277,7 @@ export function RoomWaitingClient({
         if (status === 'SUBSCRIBED') {
           setSyncState('live')
           await channel.track({ userId: currentUserId })
-          await Promise.all([refreshRoomState(), refreshLocations()])
+          await refreshFullRoomState()
         } else if (
           status === 'CHANNEL_ERROR' ||
           status === 'TIMED_OUT' ||
@@ -266,7 +292,7 @@ export function RoomWaitingClient({
       venueAbortRef.current?.abort()
       void supabase.removeChannel(channel)
     }
-  }, [currentUserId, initialRoom.id, refreshLocations, refreshRoomState])
+  }, [currentUserId, initialRoom.id, refreshFullRoomState])
 
   const invitePath = `/rooms/invite?token=${encodeURIComponent(room.inviteToken)}`
   const isHost = room.viewerRole === 'host'
@@ -306,7 +332,7 @@ export function RoomWaitingClient({
         setError(res.error)
         return
       }
-      await refreshRoomState()
+      await refreshFullRoomState()
       router.refresh()
     })
   }
@@ -539,7 +565,7 @@ export function RoomWaitingClient({
               setPickerActive(false)
               setDraftPin(draft)
             }}
-            onLocationSaved={refreshLocations}
+            onLocationSaved={refreshFullRoomState}
           />
 
           <OptimizationPanel

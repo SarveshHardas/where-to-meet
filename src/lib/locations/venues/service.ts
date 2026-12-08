@@ -12,17 +12,15 @@ import type { GeoPoint } from '@/lib/locations/optimization/types'
 import { getRedis } from '@/lib/redis'
 import { ensureRoomStateRow } from '@/lib/rooms/state'
 import { VENUE_CATEGORY_GROUPS } from './categories'
-import {
-  OverpassVenueProvider,
-  VenueProviderError,
-  type VenueErrorCode,
-} from './overpass-provider'
+import { GeoapifyVenueProvider } from './geoapify-provider'
+import { VenueProviderError, type VenueErrorCode } from './overpass-provider'
 import type {
   NormalizedVenue,
   RawProviderVenue,
   RoomVenuesResult,
   VenueCategoryGroup,
   VenueProvider,
+  VenueProviderId,
   VenueSearchCenter,
 } from './types'
 
@@ -56,7 +54,7 @@ export function normalizeAndDeduplicateWithStats(
   rawVenues: RawProviderVenue[],
   gmPoint: GeoPoint,
   mmPoint: GeoPoint,
-  providerId: 'openstreetmap_overpass' = 'openstreetmap_overpass',
+  providerId: VenueProviderId = 'geoapify_places',
   limit: number = MAX_VENUE_RESULTS
 ): { venues: NormalizedVenue[]; normalizedCount: number } {
   const seenIds = new Set<string>()
@@ -126,7 +124,7 @@ export function normalizeAndDeduplicateVenues(
   rawVenues: RawProviderVenue[],
   gmPoint: GeoPoint,
   mmPoint: GeoPoint,
-  providerId: 'openstreetmap_overpass' = 'openstreetmap_overpass',
+  providerId: VenueProviderId = 'geoapify_places',
   limit: number = MAX_VENUE_RESULTS
 ): NormalizedVenue[] {
   return normalizeAndDeduplicateWithStats(
@@ -148,7 +146,7 @@ export function buildVenueCacheKey(params: {
     .map((c) => `${c.latitude.toFixed(3)},${c.longitude.toFixed(3)}`)
     .sort()
     .join('|')
-  return `venues:v2:${params.providerId}:${centerPart}:r${Math.round(params.radiusMeters)}:${params.categoryGroup}`
+  return `venues:v3:${params.providerId}:${centerPart}:r${Math.round(params.radiusMeters)}:${params.categoryGroup}`
 }
 
 async function searchWithCache(params: {
@@ -299,7 +297,7 @@ export async function discoverVenuesForRoom(
   const centers: VenueSearchCenter[] =
     separation < 250 ? [gmPoint] : [gmPoint, mmPoint]
 
-  const provider = options?.provider ?? new OverpassVenueProvider()
+  const provider = options?.provider ?? new GeoapifyVenueProvider()
   const useCache = options?.useCache ?? true
   const categoryGroup = parsedGroup.data
   const categories = VENUE_CATEGORY_GROUPS[categoryGroup].categories
@@ -387,6 +385,10 @@ export async function discoverVenuesForRoom(
         rawCount: fetchOutcome.raw.length,
         normalizedCount: dedup.normalizedCount,
         deduplicatedCount: dedup.venues.length,
+        creditsEstimated:
+          fetchOutcome.cacheHit
+            ? 0
+            : Math.ceil(fetchOutcome.raw.length / 20),
       })
     )
 
