@@ -215,7 +215,6 @@ export function VenueDiscoveryPanel({
               {venuesResult.venues.length === 1 ? '' : 's'} within{' '}
               {(venuesResult.radiusUsedMeters / 1000).toFixed(1)} km
               {venuesResult.expandedRadius ? ' (expanded radius)' : ''}
-              {venuesResult.cached ? ' · Cached' : ''}
             </span>
             <span>
               Powered by{' '}

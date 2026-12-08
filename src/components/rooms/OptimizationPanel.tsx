@@ -37,10 +37,7 @@ export function OptimizationPanel({
     <div className="space-y-5 rounded-lg border border-border bg-background p-6 sm:p-8">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
         <div>
-          <p className="font-mono text-xs uppercase tracking-[0.18em] text-accent">
-            Geospatial Engine
-          </p>
-          <h2 className="mt-1 font-heading text-lg font-semibold text-foreground">
+          <h2 className="font-heading text-lg font-semibold text-foreground">
             Find a Fair Meeting Point
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">

@@ -250,24 +250,6 @@ export function RoomMap({
             ? 'Map Picker Active · Click anywhere to place pin'
             : `Shared Room Map · ${locations.length} location${locations.length === 1 ? '' : 's'}`}
         </span>
-        <span className="font-mono text-[11px] uppercase tracking-wider text-foreground">
-          {venues.length > 0 ? (
-            <>
-              Powered by{' '}
-              <a
-                href="https://www.geoapify.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-accent underline underline-offset-2"
-              >
-                Geoapify
-              </a>{' '}
-              · OpenStreetMap
-            </>
-          ) : (
-            'OpenStreetMap'
-          )}
-        </span>
       </div>
 
       {/* Compact Map Layer Controls */}
