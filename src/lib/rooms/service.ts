@@ -14,7 +14,9 @@ import {
   ROOM_CAPACITY,
   ROOM_TTL_HOURS,
 } from './constants'
+import { bumpRoomLocationRevision } from './state'
 import { inviteTokenSchema, roomIdSchema, roomPinSchema } from './validation'
+import { recalculateRoomOptimizationOnLocationChange } from '@/lib/locations/optimization/service'
 
 export interface RoomMemberInfo {
   userId: string
@@ -394,8 +396,9 @@ export async function leaveRoomForUser(
     }
   }
 
+  let hadLocation = false
   await db.transaction(async (tx) => {
-    await tx
+    const deletedLocs = await tx
       .delete(participantLocations)
       .where(
         and(
@@ -403,6 +406,12 @@ export async function leaveRoomForUser(
           eq(participantLocations.userId, userId)
         )
       )
+      .returning({ id: participantLocations.id })
+
+    if (deletedLocs.length > 0) {
+      hadLocation = true
+      await bumpRoomLocationRevision(tx, roomId)
+    }
 
     await tx
       .delete(roomMembers)
@@ -414,6 +423,10 @@ export async function leaveRoomForUser(
         )
       )
   })
+
+  if (hadLocation) {
+    await recalculateRoomOptimizationOnLocationChange(roomId)
+  }
 
   return { ok: true }
 }
