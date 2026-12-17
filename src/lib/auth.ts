@@ -1,3 +1,4 @@
+import { cookies } from 'next/headers'
 import { createClient } from '@/lib/server'
 
 export interface SessionUser {
@@ -24,6 +25,14 @@ export function sanitizeRedirectPath(raw: string | null | undefined): string {
 }
 
 export async function getSessionUser(): Promise<SessionUser | null> {
+  const cookieStore = await cookies()
+  const hasAuthCookie = cookieStore
+    .getAll()
+    .some((cookie) => cookie.name.startsWith('sb-'))
+  if (!hasAuthCookie) {
+    return null
+  }
+
   const supabase = await createClient()
   const {
     data: { user },

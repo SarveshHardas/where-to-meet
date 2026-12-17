@@ -2,7 +2,9 @@ import type { Metadata } from 'next'
 import Script from 'next/script'
 import {
   Bricolage_Grotesque,
+  Caveat,
   Instrument_Sans,
+  Instrument_Serif,
   JetBrains_Mono,
 } from 'next/font/google'
 import { ThemeProvider } from '@/components/theme/ThemeProvider'
@@ -25,6 +27,19 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
   weight: ['400', '500'],
   variable: '--font-mono',
+})
+
+const instrumentSerif = Instrument_Serif({
+  subsets: ['latin'],
+  weight: ['400'],
+  style: ['normal', 'italic'],
+  variable: '--font-serif',
+})
+
+const caveatScript = Caveat({
+  subsets: ['latin'],
+  weight: ['400', '500'],
+  variable: '--font-script',
 })
 
 export const metadata: Metadata = {
@@ -53,7 +68,9 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
         'h-full antialiased font-sans',
         instrumentSans.variable,
         bricolageHeading.variable,
-        jetbrainsMono.variable
+        jetbrainsMono.variable,
+        instrumentSerif.variable,
+        caveatScript.variable
       )}
     >
       <body className="min-h-full flex flex-col bg-background text-foreground selection:bg-accent selection:text-accent-foreground">
