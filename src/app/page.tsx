@@ -18,7 +18,7 @@ export default async function HomePage() {
         <HowItWorks />
         <ProductDemo />
         <FeaturesSection />
-        <FinalCTA />
+        <FinalCTA isAuthenticated={Boolean(user)} />
       </main>
       <Footer />
     </div>
