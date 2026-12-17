@@ -168,9 +168,9 @@ export function HeroSection() {
           // Mobile / tablet: non-pinned smooth reveal without scroll hijacking
           const mobileTl = gsap.timeline({
             scrollTrigger: {
-              trigger: '.wtm-mobile-plate',
-              start: 'top 85%',
-              end: 'bottom 40%',
+              trigger: section,
+              start: 'top 64px',
+              end: 'bottom 25%',
               scrub: 0.4,
             },
           })
@@ -216,68 +216,70 @@ export function HeroSection() {
       ref={sectionRef}
       className="relative overflow-hidden border-b border-border bg-background"
     >
-      <div className="mx-auto max-w-6xl px-4 pt-8 pb-12 sm:px-6 sm:pt-12 sm:pb-16 lg:flex lg:min-h-[calc(100svh-4rem)] lg:flex-col lg:justify-center lg:px-8 lg:py-10">
-        {/* Desktop overlapping editorial grid; mobile stacks naturally */}
-        <div className="relative grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end lg:gap-0">
-          {/* Editorial Display Headline — overlaps upper-left of the urban plate on desktop */}
-          <div className="relative z-20 lg:col-span-7 lg:col-start-1 lg:row-start-1 lg:self-start lg:pt-2">
-            <div className="wtm-hero-stagger flex items-center gap-3">
-              <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent">
-                Geospatial Coordination
-              </span>
-              <span className="h-px w-8 bg-border" aria-hidden="true" />
-              <span className="font-script text-lg text-muted-foreground">
-                4 friends, 1 fair table
-              </span>
-            </div>
+      {/* Full-section urban graph layer behind foreground content */}
+      <div
+        aria-hidden="true"
+        className="wtm-mobile-plate pointer-events-none absolute inset-0 z-0 overflow-hidden opacity-85 dark:opacity-80"
+      >
+        <LivingUrbanMap />
+        <div className="absolute inset-0 bg-gradient-to-b from-background/85 via-background/60 to-background/40 lg:bg-gradient-to-r lg:from-background/88 lg:via-background/52 lg:to-background/12" />
+      </div>
 
-            <h1 className="wtm-hero-stagger mt-4 font-serif text-[2.65rem] font-normal leading-[0.95] tracking-[-0.025em] text-foreground sm:text-6xl lg:text-[4.65rem] xl:text-[5.25rem]">
-              Different
-              <br />
-              starting points.
-              <br />
-              <span className="italic text-accent">One place</span> to meet.
-            </h1>
+      <div className="relative z-10 mx-auto max-w-6xl px-4 pt-10 pb-14 sm:px-6 sm:pt-14 sm:pb-16 lg:flex lg:min-h-[calc(100svh-4rem)] lg:flex-col lg:justify-between lg:px-8 lg:py-12">
+        {/* Editorial Display Headline */}
+        <div className="max-w-2xl">
+          <div className="wtm-hero-stagger flex items-center gap-3">
+            <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent">
+              Geospatial Coordination
+            </span>
+            <span className="h-px w-8 bg-border" aria-hidden="true" />
+            <span className="font-script text-lg text-muted-foreground">
+              4 friends, 1 fair table
+            </span>
           </div>
 
-          {/* Cropped Architectural Urban Plate — dominant visual on right (desktop) / middle (mobile) */}
-          <div className="wtm-hero-stagger wtm-mobile-plate relative z-10 lg:col-span-8 lg:col-start-5 lg:row-start-1">
-            <div className="aspect-[4/3] w-full overflow-hidden border border-border bg-surface lg:aspect-[16/11]">
-              <LivingUrbanMap />
+          <h1 className="wtm-hero-stagger mt-4 font-serif text-[2.65rem] font-normal leading-[0.95] tracking-[-0.025em] text-foreground sm:text-6xl lg:text-[4.65rem] xl:text-[5.25rem]">
+            Different
+            <br />
+            starting points.
+            <br />
+            <span className="italic text-accent">One place</span> to meet.
+          </h1>
+        </div>
+
+        {/* Subordinate Copy, CTAs & Scroll Stage Caption */}
+        <div className="mt-10 flex flex-col gap-8 lg:mt-16 lg:flex-row lg:items-end lg:justify-between">
+          <div className="wtm-hero-stagger max-w-md border-t border-border/80 pt-5">
+            <p className="text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
+              Stop trading neighbourhoods in group chats. Open a private room,
+              share where everyone is starting from, and locate a fair midpoint
+              with real venues nearby.
+            </p>
+
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+              <Link
+                href="/login"
+                className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-5 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                Find a Meeting Point
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <a
+                href="#how-it-works"
+                className="inline-flex items-center justify-center rounded-md border border-border bg-background/85 px-5 py-3 text-sm font-medium text-foreground transition-colors hover:border-foreground/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                See How It Works
+              </a>
             </div>
-            <div className="mt-2.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
-              <span>Fig. 01 — Urban Midpoint Convergence</span>
+          </div>
+
+          <div className="wtm-hero-stagger w-full max-w-xs">
+            <div className="flex items-center justify-between gap-4 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+              <span>Fig. 01 — Urban Midpoint</span>
               <span ref={stageLabelRef}>{SCROLL_STAGES[0]}</span>
             </div>
             <div className="mt-1.5 h-px w-full overflow-hidden bg-border/60">
               <div className="wtm-scroll-progress h-full w-full bg-accent" />
-            </div>
-          </div>
-
-          {/* Subordinate Copy & CTAs — bottom-left editorial column */}
-          <div className="wtm-hero-stagger relative z-20 lg:col-span-4 lg:col-start-1 lg:row-start-1 lg:self-end lg:pr-8 lg:pb-8">
-            <div className="border-t border-border pt-5">
-              <p className="max-w-sm text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
-                Stop trading neighbourhoods in group chats. Open a private room,
-                share where everyone is starting from, and locate a fair
-                midpoint with real venues nearby.
-              </p>
-
-              <div className="mt-6 flex flex-col gap-3 sm:flex-row lg:flex-col xl:flex-row">
-                <Link
-                  href="/login"
-                  className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-5 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
-                  Find a Meeting Point
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-                <a
-                  href="#how-it-works"
-                  className="inline-flex items-center justify-center rounded-md border border-border bg-background px-5 py-3 text-sm font-medium text-foreground transition-colors hover:border-foreground/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
-                  See How It Works
-                </a>
-              </div>
             </div>
           </div>
         </div>
