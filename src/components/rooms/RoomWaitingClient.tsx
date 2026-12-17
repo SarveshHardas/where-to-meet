@@ -235,6 +235,7 @@ export function RoomWaitingClient({
   useEffect(() => {
     const supabase = createClient()
     let active = true
+    let hasSubscribedOnce = false
     let channel: ReturnType<typeof supabase.channel> | null = null
 
     async function connectRealtime() {
@@ -331,7 +332,12 @@ export function RoomWaitingClient({
           if (status === 'SUBSCRIBED') {
             setSyncState('live')
             await roomChannel.track({ userId: currentUserId })
-            await refreshFullRoomState()
+            // Initial mount already has fresh SSR props; only re-fetch on reconnect
+            if (hasSubscribedOnce) {
+              await refreshFullRoomState()
+            } else {
+              hasSubscribedOnce = true
+            }
           } else if (
             status === 'CHANNEL_ERROR' ||
             status === 'TIMED_OUT' ||

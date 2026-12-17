@@ -13,6 +13,8 @@ function getPool(): Pool {
     globalForDb.pgPool = new Pool({
       connectionString: DATABASE_URL,
       max: 10,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 8_000,
     })
   }
   return globalForDb.pgPool

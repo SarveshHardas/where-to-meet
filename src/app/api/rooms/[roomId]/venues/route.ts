@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { getSessionUser } from '@/lib/auth'
+import { getSessionUserId } from '@/lib/auth'
 import { consumeRateLimit } from '@/lib/rate-limit'
 import { discoverVenuesForRoom } from '@/lib/locations/venues/service'
 
@@ -8,8 +8,8 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ roomId: string }> }
 ) {
-  const user = await getSessionUser()
-  if (!user) {
+  const userId = await getSessionUserId()
+  if (!userId) {
     return NextResponse.json(
       { error: 'Please sign in to discover venues.', errorCode: 'unauthorized' },
       { status: 401 }
@@ -19,7 +19,7 @@ export async function GET(
   try {
     const [userRate, globalRps] = await Promise.all([
       consumeRateLimit({
-        key: `room_venues:user:${user.id}`,
+        key: `room_venues:user:${userId}`,
         limit: 20,
         windowSeconds: 300,
       }),
@@ -52,7 +52,7 @@ export async function GET(
   const category = searchParams.get('category') ?? 'all'
   const { roomId } = await context.params
 
-  const outcome = await discoverVenuesForRoom(roomId, user.id, category, {
+  const outcome = await discoverVenuesForRoom(roomId, userId, category, {
     signal: request.signal,
     requestId: crypto.randomUUID(),
   })

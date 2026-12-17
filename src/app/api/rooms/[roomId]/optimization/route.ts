@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getSessionUser } from '@/lib/auth'
+import { getSessionUserId } from '@/lib/auth'
 import { consumeRateLimit } from '@/lib/rate-limit'
 import { calculateRoomOptimization } from '@/lib/locations/optimization/service'
 
@@ -7,14 +7,14 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ roomId: string }> }
 ) {
-  const user = await getSessionUser()
-  if (!user) {
+  const userId = await getSessionUserId()
+  if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
   try {
     const rate = await consumeRateLimit({
-      key: `room_opt:user:${user.id}`,
+      key: `room_opt:user:${userId}`,
       limit: 30,
       windowSeconds: 300,
     })
@@ -32,7 +32,7 @@ export async function GET(
   }
 
   const { roomId } = await context.params
-  const outcome = await calculateRoomOptimization(roomId, user.id)
+  const outcome = await calculateRoomOptimization(roomId, userId)
   if (!outcome.ok) {
     return NextResponse.json(
       { error: outcome.error },

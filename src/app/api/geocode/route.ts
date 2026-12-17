@@ -1,17 +1,17 @@
 import { NextResponse } from 'next/server'
-import { getSessionUser } from '@/lib/auth'
+import { getSessionUserId } from '@/lib/auth'
 import { consumeRateLimit } from '@/lib/rate-limit'
 import { searchPlaces } from '@/lib/locations/geocoding'
 
 export async function GET(request: Request) {
-  const user = await getSessionUser()
-  if (!user) {
+  const userId = await getSessionUserId()
+  if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
   try {
     const rate = await consumeRateLimit({
-      key: `geocode:user:${user.id}`,
+      key: `geocode:user:${userId}`,
       limit: 12,
       windowSeconds: 60,
     })
