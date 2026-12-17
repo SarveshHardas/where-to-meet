@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import Link from 'next/link'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
@@ -9,12 +9,17 @@ import { LivingUrbanMap } from './LivingUrbanMap'
 
 gsap.registerPlugin(ScrollTrigger)
 
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect
+
 export function HeroSection() {
   const sectionRef = useRef<HTMLElement>(null)
+  const pinRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const section = sectionRef.current
-    if (!section) return
+    const pinEl = pinRef.current
+    if (!section || !pinEl) return
 
     const reducedMotion = window.matchMedia(
       '(prefers-reduced-motion: reduce)'
@@ -88,7 +93,7 @@ export function HeroSection() {
 
           const tl = gsap.timeline({
             scrollTrigger: {
-              trigger: section,
+              trigger: pinEl,
               start: 'top 64px',
               end: '+=120%',
               pin: true,
@@ -140,7 +145,7 @@ export function HeroSection() {
         } else {
           const mobileTl = gsap.timeline({
             scrollTrigger: {
-              trigger: section,
+              trigger: pinEl,
               start: 'top 64px',
               end: 'bottom 25%',
               scrub: 0.4,
@@ -183,50 +188,52 @@ export function HeroSection() {
   }, [])
 
   return (
-    <section
-      ref={sectionRef}
-      className="relative flex min-h-[82svh] flex-col justify-end overflow-hidden border-b border-border bg-background sm:min-h-[86svh] lg:min-h-[calc(100svh-4rem)]"
-    >
-      {/* Full-section urban graph layer behind foreground content */}
+    <section ref={sectionRef} className="border-b border-border bg-background">
       <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 overflow-hidden opacity-90 dark:opacity-85"
+        ref={pinRef}
+        className="relative flex min-h-[82svh] flex-col justify-end overflow-hidden bg-background sm:min-h-[86svh] lg:min-h-[calc(100svh-4rem)]"
       >
-        <LivingUrbanMap />
-        {/* Bottom-weighted editorial scrim: keeps upper graph open while ensuring bottom text contrast */}
-        <div className="absolute inset-0 bg-gradient-to-t from-background/95 via-background/60 via-40% to-transparent" />
-      </div>
+        {/* Full-section urban graph layer behind foreground content */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 overflow-hidden opacity-90 dark:opacity-85"
+        >
+          <LivingUrbanMap />
+          {/* Bottom-weighted editorial scrim: keeps upper graph open while ensuring bottom text contrast */}
+          <div className="absolute inset-0 bg-gradient-to-t from-background/95 via-background/60 via-40% to-transparent" />
+        </div>
 
-      {/* Bottom-anchored editorial headline, subtitle, and actions */}
-      <div className="relative z-10 mx-auto w-full max-w-6xl px-4 pb-8 pt-36 sm:px-6 sm:pb-12 sm:pt-44 lg:px-8 lg:pb-14">
-        <div className="max-w-3xl">
-          <h1 className="wtm-hero-stagger font-serif text-[2.5rem] font-normal leading-[0.96] tracking-[-0.025em] text-foreground sm:text-6xl lg:text-[4.5rem]">
-            Four friends.{' '}
-            <span className="italic text-accent">One fair table.</span>
-          </h1>
+        {/* Bottom-anchored editorial headline, subtitle, and actions */}
+        <div className="relative z-10 mx-auto w-full max-w-6xl px-4 pb-8 pt-36 sm:px-6 sm:pb-12 sm:pt-44 lg:px-8 lg:pb-14">
+          <div className="max-w-3xl">
+            <h1 className="wtm-hero-stagger font-serif text-[2.5rem] font-normal leading-[0.96] tracking-[-0.025em] text-foreground sm:text-6xl lg:text-[4.5rem]">
+              Four friends.{' '}
+              <span className="italic text-accent">One fair table.</span>
+            </h1>
 
-          <p className="wtm-hero-stagger mt-3.5 text-base leading-snug text-muted-foreground sm:mt-4 sm:text-lg lg:text-xl">
-            Different starting points. One place to meet.
-          </p>
+            <p className="wtm-hero-stagger mt-3.5 text-base leading-snug text-muted-foreground sm:mt-4 sm:text-lg lg:text-xl">
+              Different starting points. One place to meet.
+            </p>
 
-          <div className="wtm-hero-stagger mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:items-center">
-            <Link
-              href="/login"
-              className="group inline-flex items-center justify-center gap-3 rounded-[2px] border border-foreground bg-foreground px-6 py-3.5 font-mono text-xs font-medium uppercase tracking-[0.14em] text-background transition-colors duration-200 hover:border-accent hover:bg-accent hover:text-accent-foreground active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              <span>Find a Meeting Point</span>
-              <ArrowRight
-                className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1"
-                aria-hidden="true"
-              />
-            </Link>
+            <div className="wtm-hero-stagger mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:items-center">
+              <Link
+                href="/login"
+                className="group inline-flex items-center justify-center gap-3 rounded-[2px] border border-foreground bg-foreground px-6 py-3.5 font-mono text-xs font-medium uppercase tracking-[0.14em] text-background transition-colors duration-200 hover:border-accent hover:bg-accent hover:text-accent-foreground active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                <span>Find a Meeting Point</span>
+                <ArrowRight
+                  className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1"
+                  aria-hidden="true"
+                />
+              </Link>
 
-            <a
-              href="#how-it-works"
-              className="inline-flex items-center justify-center rounded-[2px] border border-foreground/35 bg-background/75 px-6 py-3.5 font-mono text-xs font-medium uppercase tracking-[0.14em] text-foreground transition-colors duration-200 hover:border-foreground hover:bg-background active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              See How It Works
-            </a>
+              <a
+                href="#how-it-works"
+                className="inline-flex items-center justify-center rounded-[2px] border border-foreground/35 bg-background/75 px-6 py-3.5 font-mono text-xs font-medium uppercase tracking-[0.14em] text-foreground transition-colors duration-200 hover:border-foreground hover:bg-background active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                See How It Works
+              </a>
+            </div>
           </div>
         </div>
       </div>
