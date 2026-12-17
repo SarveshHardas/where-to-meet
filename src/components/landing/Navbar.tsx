@@ -1,9 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import gsap from 'gsap'
 import { Menu, X } from 'lucide-react'
 import { ThemeToggle } from '@/components/theme/ThemeToggle'
+
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect
 
 interface NavbarProps {
   isAuthenticated?: boolean
@@ -15,13 +19,62 @@ const NAV_LINKS = [
   { label: 'About', href: '#about' },
 ]
 
+const REVEAL_SCROLL_THRESHOLD_PX = 12
+
 export function Navbar({ isAuthenticated = false }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const headerRef = useRef<HTMLElement>(null)
+
+  useIsomorphicLayoutEffect(() => {
+    const header = headerRef.current
+    if (!header) return
+
+    const reducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches
+
+    let isVisible = window.scrollY > REVEAL_SCROLL_THRESHOLD_PX
+
+    const ctx = gsap.context(() => {
+      gsap.set(header, {
+        autoAlpha: isVisible ? 1 : 0,
+        yPercent: isVisible ? 0 : -100,
+        pointerEvents: isVisible ? 'auto' : 'none',
+      })
+    }, header)
+
+    const onScroll = () => {
+      const shouldShow = window.scrollY > REVEAL_SCROLL_THRESHOLD_PX
+      if (shouldShow === isVisible) return
+      isVisible = shouldShow
+
+      if (!shouldShow) {
+        setMobileOpen(false)
+      }
+
+      gsap.to(header, {
+        autoAlpha: shouldShow ? 1 : 0,
+        yPercent: shouldShow ? 0 : -100,
+        pointerEvents: shouldShow ? 'auto' : 'none',
+        duration: reducedMotion ? 0 : shouldShow ? 0.28 : 0.22,
+        ease: shouldShow ? 'power2.out' : 'power2.in',
+        overwrite: 'auto',
+      })
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true })
+
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      ctx.revert()
+    }
+  }, [])
 
   return (
     <header
       id="wtm-landing-navbar"
-      className="pointer-events-none invisible fixed inset-x-0 top-0 z-50 border-b border-border bg-background opacity-0 motion-reduce:pointer-events-auto motion-reduce:visible motion-reduce:opacity-100"
+      ref={headerRef}
+      className="pointer-events-none invisible fixed inset-x-0 top-0 z-50 border-b border-border bg-background opacity-0"
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link
