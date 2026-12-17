@@ -40,15 +40,6 @@ export function HeroSection() {
           isMobile: true,
         }
 
-        gsap.from('.wtm-hero-stagger', {
-          y: 16,
-          opacity: 0,
-          duration: 0.7,
-          stagger: 0.08,
-          ease: 'power2.out',
-          clearProps: 'transform,opacity',
-        })
-
         const routes = gsap.utils.toArray<SVGPathElement>('.wtm-urban-route')
         const routeLengths = routes.map((path) => path.getTotalLength())
         routes.forEach((path, i) => {
@@ -59,6 +50,10 @@ export function HeroSection() {
           })
         })
 
+        gsap.set('.wtm-hero-reveal', {
+          opacity: 0,
+          y: 18,
+        })
         gsap.set('.wtm-origin-marker', {
           opacity: 0,
           scale: 0.7,
@@ -95,11 +90,12 @@ export function HeroSection() {
             scrollTrigger: {
               trigger: pinEl,
               start: 'top 64px',
-              end: '+=120%',
+              end: '+=130%',
               pin: true,
               scrub: 0.6,
               anticipatePin: 1,
               invalidateOnRefresh: true,
+              refreshPriority: 2,
             },
           })
 
@@ -113,21 +109,28 @@ export function HeroSection() {
               duration: 0.2,
               ease: 'power2.out',
             },
-            0.12
+            0.08
           )
 
           routes.forEach((path, i) => {
             tl.to(
               path,
-              { strokeDashoffset: 0, duration: 0.34, ease: 'power1.inOut' },
-              0.32 + i * 0.03
+              { strokeDashoffset: 0, duration: 0.36, ease: 'power1.inOut' },
+              0.26 + i * 0.03
             )
           })
+
+          // Reveal headline, subtitle, and CTAs progressively as routes converge
+          tl.to(
+            '.wtm-hero-reveal',
+            { opacity: 1, y: 0, duration: 0.42, ease: 'power1.out' },
+            0.28
+          )
 
           tl.to(
             '.wtm-meeting-target',
             { opacity: 1, scale: 1, duration: 0.2, ease: 'back.out(1.4)' },
-            0.68
+            0.66
           )
           tl.to(
             '.wtm-venue-marker',
@@ -149,25 +152,31 @@ export function HeroSection() {
               start: 'top 64px',
               end: 'bottom 25%',
               scrub: 0.4,
+              refreshPriority: 2,
             },
           })
 
           mobileTl.to(
             '.wtm-origin-marker',
-            { opacity: 1, scale: 1, stagger: 0.05, duration: 0.25 },
+            { opacity: 1, scale: 1, stagger: 0.05, duration: 0.22 },
             0.05
           )
           routes.forEach((path, i) => {
             mobileTl.to(
               path,
               { strokeDashoffset: 0, duration: 0.35, ease: 'power1.inOut' },
-              0.25 + i * 0.03
+              0.24 + i * 0.03
             )
           })
           mobileTl.to(
+            '.wtm-hero-reveal',
+            { opacity: 1, y: 0, duration: 0.4, ease: 'power1.out' },
+            0.25
+          )
+          mobileTl.to(
             '.wtm-meeting-target',
             { opacity: 1, scale: 1, duration: 0.2 },
-            0.65
+            0.64
           )
           mobileTl.to(
             '.wtm-venue-marker',
@@ -204,18 +213,18 @@ export function HeroSection() {
         </div>
 
         {/* Bottom-anchored editorial headline, subtitle, and actions */}
-        <div className="relative z-10 mx-auto w-full max-w-6xl px-4 pb-8 pt-36 sm:px-6 sm:pb-12 sm:pt-44 lg:px-8 lg:pb-14">
+        <div className="wtm-hero-reveal relative z-10 mx-auto w-full max-w-6xl px-4 pb-8 pt-36 sm:px-6 sm:pb-12 sm:pt-44 lg:px-8 lg:pb-14">
           <div className="max-w-3xl">
-            <h1 className="wtm-hero-stagger font-serif text-[2.5rem] font-normal leading-[0.96] tracking-[-0.025em] text-foreground sm:text-6xl lg:text-[4.5rem]">
+            <h1 className="font-serif text-[2.5rem] font-normal leading-[0.96] tracking-[-0.025em] text-foreground sm:text-6xl lg:text-[4.5rem]">
               Four friends.{' '}
               <span className="italic text-accent">One fair table.</span>
             </h1>
 
-            <p className="wtm-hero-stagger mt-3.5 text-base leading-snug text-muted-foreground sm:mt-4 sm:text-lg lg:text-xl">
+            <p className="mt-3.5 text-base leading-snug text-muted-foreground sm:mt-4 sm:text-lg lg:text-xl">
               Different starting points. One place to meet.
             </p>
 
-            <div className="wtm-hero-stagger mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:items-center">
+            <div className="mt-7 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:items-center">
               <Link
                 href="/login"
                 className="group inline-flex items-center justify-center gap-3 rounded-[2px] border border-foreground bg-foreground px-6 py-3.5 font-mono text-xs font-medium uppercase tracking-[0.14em] text-background transition-colors duration-200 hover:border-accent hover:bg-accent hover:text-accent-foreground active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
