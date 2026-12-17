@@ -19,7 +19,10 @@ export function Navbar({ isAuthenticated = false }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-background">
+    <header
+      id="wtm-landing-navbar"
+      className="pointer-events-none invisible fixed inset-x-0 top-0 z-50 border-b border-border bg-background opacity-0 motion-reduce:pointer-events-auto motion-reduce:visible motion-reduce:opacity-100"
+    >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link
           href="/"

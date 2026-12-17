@@ -89,7 +89,7 @@ export function HeroSection() {
           const tl = gsap.timeline({
             scrollTrigger: {
               trigger: pinEl,
-              start: 'top 64px',
+              start: 'top top',
               end: '+=130%',
               pin: true,
               scrub: 0.6,
@@ -149,7 +149,7 @@ export function HeroSection() {
           const mobileTl = gsap.timeline({
             scrollTrigger: {
               trigger: pinEl,
-              start: 'top 64px',
+              start: 'top top',
               end: 'bottom 25%',
               scrub: 0.4,
               refreshPriority: 2,
@@ -200,7 +200,7 @@ export function HeroSection() {
     <section ref={sectionRef} className="border-b border-border bg-background">
       <div
         ref={pinRef}
-        className="relative flex min-h-[82svh] flex-col justify-end overflow-hidden bg-background sm:min-h-[86svh] lg:min-h-[calc(100svh-4rem)]"
+        className="relative flex min-h-[100svh] flex-col justify-end overflow-hidden bg-background"
       >
         {/* Full-section urban graph layer behind foreground content */}
         <div
@@ -212,15 +212,21 @@ export function HeroSection() {
           <div className="absolute inset-0 bg-gradient-to-t from-background/95 via-background/60 via-40% to-transparent" />
         </div>
 
-        {/* Bottom-anchored editorial headline, subtitle, and actions */}
-        <div className="wtm-hero-reveal relative z-10 mx-auto w-full max-w-6xl px-4 pb-8 pt-36 sm:px-6 sm:pb-12 sm:pt-44 lg:px-8 lg:pb-14">
+        {/* Bottom-anchored editorial headline, tagline, supporting text, and actions */}
+        <div className="wtm-hero-reveal relative z-10 mx-auto w-full max-w-6xl px-4 pb-8 pt-28 sm:px-6 sm:pb-12 sm:pt-36 lg:px-8 lg:pb-14">
           <div className="max-w-3xl">
-            <h1 className="font-serif text-[2.5rem] font-normal leading-[0.96] tracking-[-0.025em] text-foreground sm:text-6xl lg:text-[4.5rem]">
-              Four friends.{' '}
-              <span className="italic text-accent">One fair table.</span>
+            <h1 className="font-serif text-[2.75rem] font-normal leading-[0.94] tracking-[-0.03em] text-foreground sm:text-6xl lg:text-[4.75rem]">
+              WhereToMeet
+              <span className="mt-1.5 block text-2xl leading-[1.08] tracking-[-0.015em] text-foreground/85 sm:text-4xl lg:text-[2.65rem]">
+                Find the <span className="italic text-accent">fairest place</span> to meet.
+              </span>
             </h1>
 
-            <p className="mt-3.5 text-base leading-snug text-muted-foreground sm:mt-4 sm:text-lg lg:text-xl">
+            <p className="mt-4 text-base font-medium leading-snug text-foreground/90 sm:text-lg lg:text-xl">
+              Four friends. One fair table.
+            </p>
+
+            <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground sm:text-base">
               Different starting points. One place to meet.
             </p>
 
