@@ -382,9 +382,9 @@ export function FeaturesSection() {
           </div>
 
           {/* Bottom Hairline Deck Progress */}
-          <div className="mx-auto w-full max-w-6xl motion-reduce:hidden">
+          <div className="mx-auto w-full max-w-6xl">
             <div className="h-px w-full overflow-hidden bg-[#2a2e2b]">
-              <div className="wtm-cap-progress h-full w-full bg-[#e06b43]" />
+              <div className="h-full w-full bg-[#e06b43]" />
             </div>
           </div>
         </div>
