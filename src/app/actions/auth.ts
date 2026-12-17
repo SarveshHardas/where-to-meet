@@ -11,9 +11,10 @@ import {
   sanitizeRedirectPath,
 } from '@/lib/auth'
 import {
+  checkCooldown,
   consumeRateLimit,
-  consumeResendCooldown,
   getClientIp,
+  setCooldown,
 } from '@/lib/rate-limit'
 
 const OTP_EMAIL_LIMIT = 5
@@ -67,6 +68,50 @@ const onboardingSchema = profileFieldsSchema
     path: ['confirm_password'],
   })
 
+function mapOtpSendError(error: {
+  code?: string
+  status?: number
+  message?: string
+}): { message: string; retryAfterSeconds?: number } {
+  const code = error.code ?? ''
+  const status = error.status ?? 0
+
+  if (
+    status === 429 ||
+    code === 'over_email_send_rate_limit' ||
+    code === 'over_request_rate_limit'
+  ) {
+    return {
+      message:
+        'Too many verification emails requested. Please wait a minute before trying again.',
+      retryAfterSeconds: RESEND_COOLDOWN_SEC,
+    }
+  }
+  if (code === 'email_address_not_authorized') {
+    return {
+      message:
+        'Email delivery is restricted by the current email provider configuration. Please contact the administrator.',
+    }
+  }
+  if (code === 'otp_disabled') {
+    return {
+      message: 'Email verification codes are currently disabled.',
+    }
+  }
+  if (code === 'email_address_invalid') {
+    return { message: 'Enter a valid email address.' }
+  }
+  if (status === 0 || code === 'request_timeout') {
+    return {
+      message:
+        'Unable to reach the authentication service right now. Please check your connection and try again.',
+    }
+  }
+  return {
+    message: 'Unable to send verification code right now. Please try again later.',
+  }
+}
+
 export async function requestEmailOtpAction(emailInput: string) {
   const parsedEmail = emailSchema.safeParse(emailInput)
   if (!parsedEmail.success) {
@@ -81,11 +126,22 @@ export async function requestEmailOtpAction(emailInput: string) {
   try {
     const ip = await getClientIp()
 
-    const ipRate = await consumeRateLimit({
-      key: `otp_req:ip:${ip}`,
-      limit: OTP_IP_LIMIT,
-      windowSeconds: OTP_WINDOW_SEC,
-    })
+    const [ipRate, emailRate, cooldown] = await Promise.all([
+      consumeRateLimit({
+        key: `otp_req:ip:${ip}`,
+        limit: OTP_IP_LIMIT,
+        windowSeconds: OTP_WINDOW_SEC,
+      }),
+      consumeRateLimit({
+        key: `otp_req:email:${email}`,
+        limit: OTP_EMAIL_LIMIT,
+        windowSeconds: OTP_WINDOW_SEC,
+      }),
+      checkCooldown({
+        key: `otp_cooldown:email:${email}`,
+      }),
+    ])
+
     if (!ipRate.allowed) {
       const mins = Math.ceil(ipRate.retryAfterSeconds / 60)
       return {
@@ -94,11 +150,6 @@ export async function requestEmailOtpAction(emailInput: string) {
       }
     }
 
-    const emailRate = await consumeRateLimit({
-      key: `otp_req:email:${email}`,
-      limit: OTP_EMAIL_LIMIT,
-      windowSeconds: OTP_WINDOW_SEC,
-    })
     if (!emailRate.allowed) {
       const mins = Math.ceil(emailRate.retryAfterSeconds / 60)
       return {
@@ -107,11 +158,7 @@ export async function requestEmailOtpAction(emailInput: string) {
       }
     }
 
-    const cooldown = await consumeResendCooldown({
-      key: `otp_cooldown:email:${email}`,
-      cooldownSeconds: RESEND_COOLDOWN_SEC,
-    })
-    if (!cooldown.allowed) {
+    if (cooldown.active) {
       return {
         ok: false as const,
         error: `Please wait ${cooldown.retryAfterSeconds}s before requesting another code.`,
@@ -135,11 +182,33 @@ export async function requestEmailOtpAction(emailInput: string) {
   })
 
   if (error) {
+    console.error(
+      JSON.stringify({
+        event: 'auth_otp_send_failed',
+        code: (error as { code?: string }).code ?? null,
+        status: error.status ?? null,
+        message: error.message,
+      })
+    )
+    const mapped = mapOtpSendError({
+      code: (error as { code?: string }).code,
+      status: error.status,
+      message: error.message,
+    })
     return {
       ok: false as const,
-      error: 'Unable to send verification code right now. Please try again.',
+      error: mapped.message,
+      ...(mapped.retryAfterSeconds
+        ? { retryAfterSeconds: mapped.retryAfterSeconds }
+        : {}),
     }
   }
+
+  // Only start the resend cooldown after Supabase confirms the OTP request succeeded
+  await setCooldown({
+    key: `otp_cooldown:email:${email}`,
+    cooldownSeconds: RESEND_COOLDOWN_SEC,
+  }).catch(() => undefined)
 
   return {
     ok: true as const,
@@ -253,11 +322,18 @@ export async function signInWithPasswordAction(
   try {
     const ip = await getClientIp()
 
-    const ipRate = await consumeRateLimit({
-      key: `pwd_login:ip:${ip}`,
-      limit: PASSWORD_LOGIN_IP_LIMIT,
-      windowSeconds: OTP_WINDOW_SEC,
-    })
+    const [ipRate, emailRate] = await Promise.all([
+      consumeRateLimit({
+        key: `pwd_login:ip:${ip}`,
+        limit: PASSWORD_LOGIN_IP_LIMIT,
+        windowSeconds: OTP_WINDOW_SEC,
+      }),
+      consumeRateLimit({
+        key: `pwd_login:email:${email}`,
+        limit: PASSWORD_LOGIN_EMAIL_LIMIT,
+        windowSeconds: OTP_WINDOW_SEC,
+      }),
+    ])
     if (!ipRate.allowed) {
       const mins = Math.ceil(ipRate.retryAfterSeconds / 60)
       return {
@@ -266,11 +342,6 @@ export async function signInWithPasswordAction(
       }
     }
 
-    const emailRate = await consumeRateLimit({
-      key: `pwd_login:email:${email}`,
-      limit: PASSWORD_LOGIN_EMAIL_LIMIT,
-      windowSeconds: OTP_WINDOW_SEC,
-    })
     if (!emailRate.allowed) {
       const mins = Math.ceil(emailRate.retryAfterSeconds / 60)
       return {
@@ -332,16 +403,17 @@ export async function requestPasswordResetAction(emailInput: string) {
 
   try {
     const ip = await getClientIp()
-    const ipRate = await consumeRateLimit({
-      key: `pwd_reset:ip:${ip}`,
-      limit: OTP_IP_LIMIT,
-      windowSeconds: OTP_WINDOW_SEC,
-    })
-    const cooldown = await consumeResendCooldown({
-      key: `pwd_reset:cooldown:${email}`,
-      cooldownSeconds: RESEND_COOLDOWN_SEC,
-    })
-    if (!ipRate.allowed || !cooldown.allowed) {
+    const [ipRate, cooldown] = await Promise.all([
+      consumeRateLimit({
+        key: `pwd_reset:ip:${ip}`,
+        limit: OTP_IP_LIMIT,
+        windowSeconds: OTP_WINDOW_SEC,
+      }),
+      checkCooldown({
+        key: `pwd_reset:cooldown:${email}`,
+      }),
+    ])
+    if (!ipRate.allowed || cooldown.active) {
       return {
         ok: false as const,
         error: 'Please wait before requesting another password reset email.',
@@ -366,11 +438,28 @@ export async function requestPasswordResetAction(emailInput: string) {
   })
 
   if (error) {
+    console.error(
+      JSON.stringify({
+        event: 'auth_password_reset_failed',
+        code: (error as { code?: string }).code ?? null,
+        status: error.status ?? null,
+        message: error.message,
+      })
+    )
     return {
       ok: false as const,
-      error: 'Unable to send password reset email right now.',
+      error: mapOtpSendError({
+        code: (error as { code?: string }).code,
+        status: error.status,
+        message: error.message,
+      }).message,
     }
   }
+
+  await setCooldown({
+    key: `pwd_reset:cooldown:${email}`,
+    cooldownSeconds: RESEND_COOLDOWN_SEC,
+  }).catch(() => undefined)
 
   return {
     ok: true as const,

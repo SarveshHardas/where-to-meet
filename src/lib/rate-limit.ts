@@ -78,3 +78,32 @@ export async function consumeResendCooldown(params: {
     throw new Error(`Resend cooldown check failed: ${message}`)
   }
 }
+
+export async function checkCooldown(params: {
+  key: string
+}): Promise<{ active: boolean; retryAfterSeconds: number }> {
+  try {
+    const ttl = await getRedis().ttl(params.key)
+    if (ttl > 0) {
+      return { active: true, retryAfterSeconds: ttl }
+    }
+    return { active: false, retryAfterSeconds: 0 }
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : 'Unknown Redis error'
+    throw new Error(`Cooldown check failed: ${message}`)
+  }
+}
+
+export async function setCooldown(params: {
+  key: string
+  cooldownSeconds: number
+}): Promise<void> {
+  try {
+    await getRedis().set(params.key, '1', { ex: params.cooldownSeconds })
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : 'Unknown Redis error'
+    throw new Error(`Cooldown set failed: ${message}`)
+  }
+}
