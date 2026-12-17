@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { createClient } from '@/lib/server'
 
@@ -24,7 +25,24 @@ export function sanitizeRedirectPath(raw: string | null | undefined): string {
   return '/dashboard'
 }
 
-export async function getSessionUser(): Promise<SessionUser | null> {
+export const getSessionUserId = cache(async (): Promise<string | null> => {
+  const cookieStore = await cookies()
+  const hasAuthCookie = cookieStore
+    .getAll()
+    .some((cookie) => cookie.name.startsWith('sb-'))
+  if (!hasAuthCookie) {
+    return null
+  }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.auth.getClaims()
+  if (error || !data?.claims?.sub) {
+    return null
+  }
+  return data.claims.sub
+})
+
+export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const cookieStore = await cookies()
   const hasAuthCookie = cookieStore
     .getAll()
@@ -75,4 +93,4 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     ...profile,
     email: profile.email ?? user.email ?? null,
   }
-}
+})

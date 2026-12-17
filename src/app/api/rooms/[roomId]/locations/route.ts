@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getSessionUser } from '@/lib/auth'
+import { getSessionUserId } from '@/lib/auth'
 import { consumeRateLimit } from '@/lib/rate-limit'
 import {
   getAuthorizedRoomLocations,
@@ -11,13 +11,13 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ roomId: string }> }
 ) {
-  const user = await getSessionUser()
-  if (!user) {
+  const userId = await getSessionUserId()
+  if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
   const { roomId } = await context.params
-  const locations = await getAuthorizedRoomLocations(roomId, user.id)
+  const locations = await getAuthorizedRoomLocations(roomId, userId)
   if (!locations) {
     return NextResponse.json({ error: 'Room not found' }, { status: 404 })
   }
@@ -32,14 +32,14 @@ export async function PUT(
   request: Request,
   context: { params: Promise<{ roomId: string }> }
 ) {
-  const user = await getSessionUser()
-  if (!user) {
+  const userId = await getSessionUserId()
+  if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
   try {
     const rate = await consumeRateLimit({
-      key: `loc_update:user:${user.id}`,
+      key: `loc_update:user:${userId}`,
       limit: 30,
       windowSeconds: 300,
     })
@@ -64,7 +64,7 @@ export async function PUT(
   }
 
   const { roomId } = await context.params
-  const result = await upsertParticipantLocation(roomId, user.id, body)
+  const result = await upsertParticipantLocation(roomId, userId, body)
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status })
   }
@@ -79,13 +79,13 @@ export async function DELETE(
   _request: Request,
   context: { params: Promise<{ roomId: string }> }
 ) {
-  const user = await getSessionUser()
-  if (!user) {
+  const userId = await getSessionUserId()
+  if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
   const { roomId } = await context.params
-  const result = await withdrawParticipantLocation(roomId, user.id)
+  const result = await withdrawParticipantLocation(roomId, userId)
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status })
   }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getSessionUser } from '@/lib/auth'
+import { getSessionUserId } from '@/lib/auth'
 import { getAuthorizedRoomLocations } from '@/lib/locations/service'
 import { getAuthorizedRoom } from '@/lib/rooms/service'
 import { getPersistedRoomState } from '@/lib/rooms/state'
@@ -10,15 +10,15 @@ export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ roomId: string }> }
 ) {
-  const user = await getSessionUser()
-  if (!user) {
+  const userId = await getSessionUserId()
+  if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
   const { roomId } = await context.params
   const [room, locations, roomState] = await Promise.all([
-    getAuthorizedRoom(roomId, user.id),
-    getAuthorizedRoomLocations(roomId, user.id),
+    getAuthorizedRoom(roomId, userId),
+    getAuthorizedRoomLocations(roomId, userId),
     getPersistedRoomState(roomId),
   ])
 

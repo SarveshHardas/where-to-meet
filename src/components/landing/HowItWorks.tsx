@@ -113,35 +113,7 @@ export function HowItWorks() {
           transformOrigin: 'left center',
         })
 
-        gsap.set('#wtm-landing-navbar', {
-          autoAlpha: 0,
-          y: -16,
-          pointerEvents: 'none',
-        })
-
         // 2. Pin Workflow section below the 64px fixed navbar and scrub 3 distinct sequential phases
-        const showNavbar = () => {
-          gsap.to('#wtm-landing-navbar', {
-            autoAlpha: 1,
-            y: 0,
-            pointerEvents: 'auto',
-            duration: 0.35,
-            ease: 'power2.out',
-            overwrite: 'auto',
-          })
-        }
-
-        const hideNavbar = () => {
-          gsap.to('#wtm-landing-navbar', {
-            autoAlpha: 0,
-            y: -16,
-            pointerEvents: 'none',
-            duration: 0.28,
-            ease: 'power2.in',
-            overwrite: 'auto',
-          })
-        }
-
         const tl = gsap.timeline({
           scrollTrigger: {
             trigger: pinEl,
@@ -153,9 +125,6 @@ export function HowItWorks() {
             anticipatePin: 1,
             invalidateOnRefresh: true,
             refreshPriority: 1,
-            onEnter: showNavbar,
-            onEnterBack: showNavbar,
-            onLeaveBack: hideNavbar,
             onUpdate: (self) => {
               const p = self.progress
               const stepIdx = p < 1 / 3 ? 1 : p < 2 / 3 ? 2 : 3
